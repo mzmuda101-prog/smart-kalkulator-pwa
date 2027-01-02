@@ -107,9 +107,9 @@ async function readSecond(/** @type {any} */ img) {
         if (best === M.eosId) { ended = true; break; }
         ids.push(best); tok = best;
     }
-    // słownik Texo → zwykły LaTeX (\rarr, \infin, ~ jako odstęp)
+    // słownik Texo → zwykły LaTeX (\rarr, \infin); „~” (przerwa) zostaje, tłumacz na wejściu zamienia ją na postać naszego modelu
     const latex = ids.filter((t) => t >= M.firstTextId).map((t) => vocab[t]).join(' ')
-        .replace(/\\rarr\b/g, '\\to ').replace(/\\infin\b/g, '\\infty ').replace(/~/g, ' ');
+        .replace(/\\rarr\b/g, '\\to ').replace(/\\infin\b/g, '\\infty ');
     const parsed = ended ? g.MATM0_LATEX.latexToExpr(latex) : { error: 'zapętlony odczyt' };
     return { latex, ...parsed, ms: Math.round(performance.now() - t0) };
 }
@@ -156,7 +156,8 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // prostowania lineCandidates skleja nagłówek ze wzorem (zgłoszenie 2026-12-01, ?debug=1).
             const cleaned = g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.inkOnWhite(g.MATM0_FIMG.whitenBackground(m.img)));
             const flat = g.MATM0_FIMG.deskew(cleaned);
-            const baseAim = typeof m.aimY === 'number' && Number.isFinite(m.aimY) ? m.aimY : 0.5;
+            const frameAim = typeof m.aimY === 'number' && Number.isFinite(m.aimY) ? m.aimY : 0.5;
+            const baseAim = m.img.edge ? Math.min(1, Math.max(0, (frameAim - m.img.edge.y) / m.img.edge.h)) : frameAim; // wycinek przy krawędzi karty bywa niższy od ramki
             // deskew zmienia wysokość płótna przy obrocie — rzutujemy aimY względem środka na nową wysokość
             const aimY = flat.angle && flat.img.height > 0
                 ? Math.min(1, Math.max(0, 0.5 + (baseAim - 0.5) * (cleaned.height / flat.img.height) * Math.cos(flat.angle * Math.PI / 180)))
@@ -179,6 +180,9 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // znaki zależą od obrazu); dopiero gdy środek nie daje wzoru — sąsiednie linie, ale wynik z nich tylko „do sprawdzenia”
             // (zgłoszenie 2026-11-30: ramka na (f) z kawałkami (e) i (g) wstawiała (e) bez pytania)
             let img = cands[0], bestIdx = 0, result = null;
+            // koniec powtórek: odczyt pewny albo z dwukropkiem (zawsze „sprawdź”, a niepewny ustępuje tylko pewnemu, czyli takiemu, który dwukropek zgubił);
+            // urwany czyta dalej, bo pomniejszony wycinek może odzyskać koniec
+            const settled = (/** @type {{ error?: string, uncertain?: boolean, colon?: boolean, cut?: boolean }} */ r) => !r.error && (!r.uncertain || (r.colon && !r.cut));
             /** @type {string[]} */ let seen = []; // LaTeX odczytów środkowej linii (do kontroli stopnia pierwiastka)
             for (let c = 0; c < cands.length; c++) {
                 // gdy cały wycinek był już prostowany, nie obracamy drugi raz; gdy nie (np. kwadrat z 2 liniami), prostujemy wybraną linię
@@ -188,12 +192,14 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                     if (c === 0) seen.push(r.latex);
                     if (c > 0 && !r.error) { r.uncertain = true; r.otherLine = true; }
                     if (!result || (result.error && !r.error) || (result.uncertain && !r.error && !r.uncertain)) { result = r; img = cand; bestIdx = c; }
-                    if (!result.error && !result.uncertain) break;
+                    if (settled(result)) break;
                 }
                 // fallback dla zdjęć z etykietą podpunktu po lewej („(a)”, „a)”, „8.”): po błędzie pełnej linii albo gdy
                 // odczyt ma niepewny śmieć na samym początku (np. „8.” odczytane jako „? ,log_3(x-1)=2”)
                 // także pewny odczyt z etykietą „(d)f(x)=…” (tłumacz bierze ją za mnożenie; kartki ćwiczeń 2026-12-14: 8 z 15 cicho złych)
-                const badStart = result && (result.error || (result.uncertain && /^\s*[?(]/.test(result.expr || '')) || LABEL_EXPR.test(result.expr || ''));
+                // przy dwukropku (zawsze niepewny) sam nawias na początku to jeszcze nie etykieta: „(3+15):4+7”
+                const labelled = (/** @type {{ expr?: string, uncertain?: boolean, colon?: boolean }} */ r) => LABEL_EXPR.test(r.expr || '') || (r.uncertain && (r.colon ? /^\s*(?:\?|\(\w{1,2}\)(?![+\-*/^=]))/ : /^\s*(?:\?|\((?!\d+\+\d+\/))/).test(r.expr || ''));
+                const badStart = result && (result.error || labelled(result));
                 if (c === 0 && badStart && g.MATM0_FIMG.stripLeftLabel) {
                     const stripped = g.MATM0_FIMG.stripLeftLabel(cand, NUM_LABEL_LATEX.test(result.latex || '') ? 3 : undefined);
                     if (stripped) {
@@ -203,11 +209,11 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
                             seenStripped.push(r.latex);
                             const accept = result.error
                                 ? (!r.error && (!result || result.error || (result.uncertain && !r.uncertain)))
-                                : (!r.error && !r.uncertain && !/^\s*[+*/=^]/.test(r.expr || ''));
+                                : (!r.error && (!r.uncertain || (r.colon && !labelled(r))) && !/^\s*[+*/=^]/.test(r.expr || ''));
                             if (accept) {
                                 result = r; img = stripped; bestIdx = 0; seen = seenStripped;
                             }
-                            if (!result.error && !result.uncertain) break;
+                            if (settled(result) && (accept || !result.uncertain)) break;
                         }
                         // odcięty kawałek bywa częścią wzoru: geometria bierze też „lim x→2⁻” i „K₃₆₅ =” za etykietę (pomiar 2026-12-12:
                         // 4 z 8 cicho złych na wykładzie) — wtedy okrojony wynik tylko „do sprawdzenia”
@@ -245,19 +251,27 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
             // Gdy prostowanie poszło przed podziałem linii, mierzymy ostrość przed obrotem (obrót dwuliniowy lekko zmiękcza ostry obraz).
             if (m.weakCheck !== false && result.expr && !result.uncertain && g.MATM0_FIMG.weakSuspect(blur, result.expr))
                 result = { ...result, uncertain: true, check: 'weak' };
+            // krawędź karty tuż przy wzorze (scanner.js readCrop) bywa pewną cyfrą „1”: 25+37 → 125+37 w obu modelach naraz (pomiar 2026-12-25);
+            // wycinek jest już bez niej, ale mogła zabrać znak, więc odczyt zawsze do sprawdzenia
+            if (m.img.edge && !result.error && !result.uncertain) result = { ...result, uncertain: true, check: 'edge' };
             result = { ...result, ms: Math.round(performance.now() - t0) };
             // drugi model (Texo) na tym samym końcowym wycinku — głosowanie, wariant B (decyzja Mateusza 2026-12-12, pomiar B0/B1):
             // zgoda zostawia nasz odczyt, jaki był (nie podnosi „sprawdź” do pewnego); różne zapisy = nasz + „sprawdź”;
             // nasz bez wyniku, Texo z wynikiem = Texo + „sprawdź”; Texo nie zadziałał (np. brak pamięci) = nasz + „sprawdź”.
-            // niepewny nasz zostaje „sprawdź” bez względu na Texo — wtedy go nie pytamy (krócej na telefonie)
-            if (m.second && (result.error || !result.uncertain)) {
+            // niepewny nasz zostaje „sprawdź” bez względu na Texo — wtedy go nie pytamy (krócej na telefonie);
+            // wyjątek: układ równań niepewny już w tłumaczu (askSecond) ustępuje pewnemu układowi z Texo, który ma co najmniej tyle wierszy, też jako „sprawdź”;
+            // pierwszy odczyt zostaje wtedy w first (pomiary)
+            const shaky = !result.error && result.askSecond && !result.otherLine;
+            if (m.second && (result.error || !result.uncertain || shaky)) {
                 /** @type {any} */ let s2;
                 try { s2 = second ? await readSecond(img) : { error: 'brak drugiego modelu' }; }
                 catch (err) { s2 = { error: String(err && /** @type {Error} */ (err).message || err) }; }
                 const ok2 = !s2.error && !!s2.expr;
-                if (!result.error) {
+                const replaced = shaky && ok2 && !s2.uncertain && s2.system >= result.system;
+                if (!result.error && !replaced) {
                     if (!result.uncertain && !(ok2 && g.MATM0_LATEX.sameRead(result.expr, s2.expr))) result = { ...result, uncertain: true, check: 'second' };
-                } else if (ok2) result = { latex: s2.latex, expr: s2.expr, uncertain: true, check: 'second', fromSecond: true, ms: result.ms };
+                } else if (ok2) result = { latex: s2.latex, expr: s2.expr, uncertain: true, check: 'second', fromSecond: true, ms: result.ms,
+                    ...(s2.cut ? { cut: true } : {}), ...(replaced ? { first: { latex: result.latex, expr: result.expr } } : {}) };
                 result.second = s2;
             }
             if (m.debug) self.postMessage({ id: m.id, result: { ...result, img } }, { transfer: [img.data.buffer] }); // ?debug=1: obraz, który widział model

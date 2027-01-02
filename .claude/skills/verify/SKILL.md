@@ -68,6 +68,6 @@ wielu sesji `stop-all`. Nie zostawiaj działających przeglądarek.
 
 ## Czego to nie zastępuje
 
-- `npm run test:e2e` (Playwright) to osobny, wolny zestaw; ma porażki niezwiązane ze zmianą, więc porównuj z wynikiem na czystym `main`, nie z zerem.
+- Testy ekranowe Playwright: lokalnie puść tylko pliki, których dotyczy zmiana. Pełny zestaw robi CI (`e2e`) i tam musi być zielony.
 - Skaner z kamerą, prawdziwa klawiatura iOS i schowek systemowy nie działają w emulacji; zapisz je w PR jako „do sprawdzenia na iPhonie”.
 - Zespół testerów z osobami: komenda `/testerzy`.

@@ -20,7 +20,7 @@
          jasnym tłem przy wybranym/systemowym dark. Lekki klucz osobny (matm0_theme):
          'dark' | 'light' | brak = auto (śledzi system).
          [EN] External file (not inline) so CSP stays script-src 'self'; sync load before CSS. -->
-    <script src="js/theme-init.js?v=v1.09.73"></script>
+    <script src="js/theme-init.js?v=v1.10.06"></script>
     <meta name="application-name" content="Smart Kalkulator">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="Szwajcarski scyzoryk do obliczeń codziennych i technicznych">
@@ -28,8 +28,8 @@
     <link rel="icon" href="assets/img/icon-192.png" type="image/png">
     <link rel="apple-touch-icon" href="assets/img/icon-192.png">
     <title>Smart Kalkulator</title>
-    <link rel="stylesheet" href="styles.css?v=v1.09.73" id="matm0MainCss">
-    <script src="js/cache-bust.js?v=v1.09.73" data-phase="head"></script>
+    <link rel="stylesheet" href="styles.css?v=v1.10.06" id="matm0MainCss">
+    <script src="js/cache-bust.js?v=v1.10.06" data-phase="head"></script>
 </head>
 
 <body>
@@ -56,6 +56,7 @@
             <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
             <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
             <symbol id="i-keypad" viewBox="0 0 24 24"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/><rect x="17" y="10" width="4" height="5" rx="1"/><rect x="3" y="17" width="18" height="4" rx="1"/></symbol>
+            <symbol id="i-formula" viewBox="0 0 24 24"><path d="M2 13l2.5-1.5L8 19l4-14h10"/><path d="M14.5 11l5.5 7M20 11l-5.5 7"/></symbol>
             <symbol id="i-text-cursor" viewBox="0 0 24 24"><path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1M7 22h1a4 4 0 0 0 4-4v-1M7 2h1a4 4 0 0 1 4 4v1"/></symbol>
             <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13"/></symbol>
             <symbol id="i-fold" viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></symbol>
@@ -150,7 +151,7 @@
             <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-calc"/></svg></span> Standard
         </button>
         <button class="tab-btn" data-tab="komenda" role="tab" id="tab-komenda" aria-controls="panel-komenda" aria-selected="false">
-            <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-terminal"/></svg></span> Komenda
+            <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-terminal"/></svg></span> Wykresy i komendy
         </button>
         <button class="tab-btn" data-tab="warsztat" role="tab" id="tab-warsztat" aria-controls="panel-warsztat" aria-selected="false">
             <span class="tab-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-wrench"/></svg></span> Warsztat
@@ -196,18 +197,24 @@
                         <div class="autocomplete-dropdown calc-ac-dropdown" id="calcExprAC" role="listbox" aria-label="Podpowiedzi wyrażenia"></div>
                     </div>
                     <div class="calc-live-hint" id="calcLiveHint" hidden aria-live="polite"></div>
+                    <!-- Po „=”: działanie, z którego wziął się wynik w polu; stuknięcie je przywraca (_placePrevLine w app.js). -->
+                    <button class="calc-prev" id="calcPrev" type="button" data-hint="Wróć do tego działania" hidden><span></span><b>=</b></button>
                     <div class="calc-result-row">
+                        <!-- Przed wynikiem: liczba stoi zawsze przy prawej krawędzi, także gdy „Kopiuj” jest schowane. -->
+                        <button class="calc-copy-btn" id="calcCopyBtn" type="button" title="Kopiuj wynik (⌘ Enter)"
+                            aria-label="Kopiuj wynik"><span aria-hidden="true">⧉</span> Kopiuj</button>
+                        <!-- Niepewny odczyt ze skanera (_calcDoubt w app.js): stuknięcie otwiera dymek z powodem. -->
+                        <button class="calc-doubt no-haptic" id="calcDoubt" type="button" aria-label="Niepewny odczyt: pokaż powód" aria-haspopup="dialog" aria-expanded="false" hidden><span aria-hidden="true">?</span></button>
                         <span class="calc-approx" id="calcApprox" hidden aria-label="Szczegóły wyniku"
                             data-hint data-hint-from="data-eq" data-hint-anchor="element"
                             data-hint-touch="on" data-hint-tap data-hint-fade>≈</span>
                         <div class="calc-result" id="calcResult">0</div>
                         <div class="calc-result-draw" id="calcResultDraw" aria-hidden="true" hidden></div>
                         <div class="sr-only" id="calcResultSr" aria-live="polite" aria-atomic="true"></div>
+                        <div class="sr-only" id="calcDoubtSr" role="status"></div>
                         <div class="sr-only calc-formula-mathml" id="calcFormulaSr"></div>
                         <!-- Pusty ekran (< 1024 px): przykłady z kategoriami zamiast samotnego „0”. -->
                         <div class="calc-start" id="calcStart" role="group" aria-label="Przykłady na start"></div>
-                        <button class="calc-copy-btn" id="calcCopyBtn" type="button" title="Kopiuj wynik (⌘ Enter)"
-                            aria-label="Kopiuj wynik"><span aria-hidden="true">⧉</span> Kopiuj</button>
                     </div>
                     <span class="calc-steps-note" id="calcStepsNote" hidden></span>
                     <button class="calc-explain-tip" id="calcExplainTip" type="button" hidden
@@ -237,9 +244,9 @@
                     <button class="calc-btn calc-btn--number" type="button" data-action="3">3</button>
                     <button class="calc-btn calc-btn--operator" type="button" data-action="+" aria-label="Plus">+</button>
                     <button class="calc-btn calc-btn--number" type="button" data-action="0">0</button>
-                    <button class="calc-btn calc-btn--number" type="button" data-action="." aria-label="Przecinek dziesiętny">.</button>
+                    <button class="calc-btn calc-btn--number" type="button" data-action="." aria-label="Przecinek dziesiętny">,</button>
                     <button class="calc-btn calc-btn--fn" type="button" data-action="⌫" aria-label="Usuń znak">⌫</button>
-                    <button class="calc-btn calc-btn--equals" type="button" data-action="=" aria-label="wynik; przytrzymaj i puść: kroki; przytrzymaj i przesuń w górę: wstaw znak =">=<span class="calc-btn-alt calc-btn-alt--tr" aria-hidden="true">=</span></button>
+                    <button class="calc-btn calc-btn--equals" type="button" data-action="=" aria-label="wynik; przytrzymaj i puść: kroki; przytrzymaj i przesuń w górę: wstaw znak =">=<span class="calc-btn-alt calc-btn-alt--tr" aria-hidden="true">x=</span></button>
                 </div>
                 <!-- Tryb „zdanie najpierw”: pasek klawiszy-skrótów. Na telefonie przy otwartej klawiaturze
                      systemu przykleja się nad nią (calcKeyBar w app.js, pozycja z visualViewport). -->
@@ -250,9 +257,9 @@
                         <span class="btn-with-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-history"/></svg><span class="history-label">Historia</span></span>
                         <span class="history-count" id="historyCount" data-nf-w>0</span>
                     </button>
-                    <button class="calc-scan-btn calc-scan-btn--tools no-haptic" id="calcScanBtn" type="button" aria-label="Odczytaj wzór ze zdjęcia"
-                        data-hint="Odczytaj wzór ze zdjęcia"><svg class="ui-icon" aria-hidden="true"><use href="#i-camera"/></svg></button>
-                    <button class="calc-keys-toggle calc-keys-toggle--tools no-haptic" type="button" aria-pressed="false"><span class="calc-keys-toggle-label">Wzory</span></button>
+                    <button class="calc-scan-btn calc-scan-btn--tools no-haptic" id="calcScanBtn" type="button" aria-label="Skanuj: odczytaj wzór ze zdjęcia lub PDF"
+                        data-hint="Odczytaj wzór ze zdjęcia lub PDF"><svg class="ui-icon" aria-hidden="true"><use href="#i-camera"/></svg><span>Skanuj</span></button>
+                    <button class="calc-keys-toggle calc-keys-toggle--tools no-haptic" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="#i-formula"/></svg><span class="calc-keys-toggle-label">Wzory</span></button>
                     <button class="calc-layout-toggle calc-layout-toggle--tools no-haptic" type="button" aria-pressed="false"></button>
                     <button class="calc-help-btn no-haptic" id="calcHelpOpen" type="button" aria-label="Instrukcja kalkulatora" data-hint="Instrukcja">
                         <svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg>
@@ -282,7 +289,7 @@
 
             <!-- Card 1: Command input -->
                 <details class="command-panel card" id="komendaInputCard" open>
-                    <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-keyboard"/></svg></span> Komenda</summary>
+                    <summary><span class="icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-keyboard"/></svg></span> Wykresy i komendy</summary>
 
                     <div class="input-group">
                         <div id="graphCmdModeBadge" class="cmd-mode-badge">
@@ -320,7 +327,7 @@
 
                     <div class="komenda-actions">
                         <button class="btn btn-primary" id="graphDrawBtn" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#i-play"/></svg> Uruchom</button>
-                        <button class="btn help-open-btn no-haptic" id="graphCommandHelpOpen" type="button" aria-label="Instrukcja komendy i wykresów"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg> Instrukcja</button>
+                        <button class="btn help-open-btn no-haptic" id="graphCommandHelpOpen" type="button" aria-label="Instrukcja: wykresy i komendy"><svg class="ui-icon" aria-hidden="true"><use href="#i-info"/></svg> Instrukcja</button>
                     </div>
 
                     
@@ -869,7 +876,7 @@
                 </svg>
 
                 <div class="eng-result ws-result" id="wsFovResult" aria-live="polite">Podaj kąt i zasięg…</div>
-                <p class="ws-hint">„Szerokość na wprost” = jak szeroką scenę obejmiesz na końcu zasięgu (2·zasięg·tan(kąt/2)). Działa też dla czujnika ruchu, reflektora czy zraszacza. Pełne rozmieszczenie z kierunkiem na planie zrobisz w „Komenda” (kamera=…).</p>
+                <p class="ws-hint">„Szerokość na wprost” = jak szeroką scenę obejmiesz na końcu zasięgu (2·zasięg·tan(kąt/2)). Działa też dla czujnika ruchu, reflektora czy zraszacza. Pełne rozmieszczenie z kierunkiem na planie zrobisz w „Wykresy i komendy” (kamera=…).</p>
 
                 <h3 class="ws-subhead">Dobór kąta — ile potrzebujesz?</h3>
                 <div class="input-row">
@@ -1105,7 +1112,7 @@
     <div class="tools-sheet" id="toolsSheet" hidden role="menu" aria-label="Narzędzia">
         <button type="button" role="menuitem" class="tools-sheet-item" data-tab="komenda">
             <svg class="ui-icon" aria-hidden="true"><use href="#i-terminal"/></svg>
-            <span><strong>Komenda</strong><small>wykresy, podziały, geometria</small></span>
+            <span><strong>Wykresy i komendy</strong><small>funkcje, podziały, geometria</small></span>
         </button>
         <button type="button" role="menuitem" class="tools-sheet-item" data-tab="warsztat">
             <svg class="ui-icon" aria-hidden="true"><use href="#i-wrench"/></svg>
@@ -1132,7 +1139,7 @@
             <div class="history-actions">
                 <button class="history-clear-btn" id="clearHistory" type="button">Wyczyść</button>
                 <button class="history-close-btn" id="closeHistory" type="button"
-                    aria-label="Zamknij historię">×</button>
+                    aria-label="Zamknij historię"><svg class="ui-icon" aria-hidden="true"><use href="#i-x"/></svg></button>
             </div>
         </div>
         <div class="history-search">
@@ -1155,7 +1162,7 @@
         <div class="drawer-handle" aria-hidden="true"></div>
         <div class="history-header">
             <h3 id="commandHelpTitle">Instrukcja</h3>
-            <button class="history-close-btn" id="commandHelpClose" type="button" aria-label="Zamknij instrukcję">×</button>
+            <button class="history-close-btn" id="commandHelpClose" type="button" aria-label="Zamknij instrukcję"><svg class="ui-icon" aria-hidden="true"><use href="#i-x"/></svg></button>
         </div>
         <div class="command-help-content">
             <div class="steps-view" id="stepsView" hidden></div>
@@ -1331,8 +1338,10 @@
         <div class="settings-head">
             <h3 id="settingsTitle"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg> Ustawienia</h3>
             <button class="settings-close" id="settingsClose" type="button" aria-label="Zamknij"><svg class="ui-icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+            <nav class="settings-nav" id="settingsNav" aria-label="Działy ustawień"></nav>
         </div>
         <div class="settings-body">
+            <h4 class="settings-section">Wygląd</h4>
             <div class="settings-field">
                 <div class="settings-toggle-row settings-theme-row">
                     <span class="settings-toggle-text"><strong>Motyw</strong><br><small>Systemowy podąża za ustawieniem telefonu/komputera. Przycisk księżyca w nagłówku wybiera jasny lub ciemny na stałe.</small></span>
@@ -1343,11 +1352,13 @@
                     </div>
                 </div>
             </div>
+            <h4 class="settings-section">Waluty</h4>
             <div class="settings-field">
                 <label for="settingDefaultCurrency">Domyślna waluta</label>
                 <p class="settings-hint">Gołe sumy walutowe (np. „20 eur + 10 usd”) pokazują wynik w tej walucie.</p>
                 <select id="settingDefaultCurrency"></select>
             </div>
+            <h4 class="settings-section">Jednostki</h4>
             <div class="settings-field">
                 <label>Domyślne jednostki</label>
                 <p class="settings-hint">Gołe sumy pokazują wynik w wybranej jednostce. Domyślnie: <strong>Czytelnie (auto-dobór)</strong> — czas jako „16 h 40 min” / „5 tyg 6 dni 16 h”, długość jako km/m itd. Jawna konwersja „X na Y” zawsze wygrywa.</p>
@@ -1378,6 +1389,7 @@
                 </select>
                 <p class="settings-hint" id="settingUnitNamesHint">Skróty zamieniają też słowa (godzin → h, litrów → l). Pełne nazwy rozwijają skróty imperialne (lb → funtów, ft → stóp). km, kg, h zostają symbolami, a mile nie mają skrótu.</p>
             </div>
+            <h4 class="settings-section">Kursy i online</h4>
             <div class="settings-field">
                 <label>Silnik kursów walut</label>
                 <p class="settings-hint">Skąd brać kursy. NBP = oficjalny kurs PL; Frankfurter = dane EBC.</p>
@@ -1410,11 +1422,12 @@
                     <span><strong>Zapytania online (pogoda, dojazd, akcje/krypto)</strong><br><small>Wysyła zapytanie dopiero po wpisaniu takiej komendy i zapisuje wynik w pamięci podręcznej. Bez sieci te komendy pokazują komunikat offline, a reszta kalkulatora działa normalnie.</small></span>
                 </label>
             </div>
+            <h4 class="settings-section">Kalkulator</h4>
             <div class="settings-field">
                 <label for="settingCalcLayout">Układ kalkulatora</label>
                 <select id="settingCalcLayout">
-                    <option value="keypad">Klawisze — klasyczny kalkulator z polem nad klawiaturą</option>
-                    <option value="sentence">Zdanie najpierw — duże pole, wynik z rozpisaniem, pasek skrótów</option>
+                    <option value="keypad">Klawisze — klasyczne</option>
+                    <option value="sentence">Zdanie najpierw — duże pole</option>
                 </select>
                 <p class="settings-hint">Przełącza się też przyciskiem na karcie kalkulatora.</p>
             </div>
@@ -1448,8 +1461,8 @@
                     <span><strong>Symbole walut w wyniku</strong><br><small><code>usd</code> → <code>$</code>, <code>eur</code> → <code>€</code> (wyłącz = kody ISO).</small></span>
                 </label>
             </div>
+            <h4 class="settings-section">Notatnik</h4>
             <div class="settings-field">
-                <label>Notatnik</label>
                 <label class="settings-check">
                     <input type="checkbox" id="settingNotepadFold">
                     <span><strong>Same wyniki (zwiń działania)</strong><br><small>Linia pokazuje sam wynik zamiast działania; dotknij wiersza, by edytować, a wyniku, by zobaczyć równanie. To samo co ⋯ → Same wyniki.</small></span>
@@ -1486,8 +1499,8 @@
                 </select>
                 <p class="settings-hint" style="margin-top:8px">Ręcznie zawsze działa: <code>razem(zł)</code>, <code>razem (usd)</code>, <code>półsuma(cm)</code></p>
             </div>
+            <h4 class="settings-section">Kopia zapasowa</h4>
             <div class="settings-field">
-                <label>Kopia zapasowa</label>
                 <p class="settings-hint">Notatki, zmienne @, historia, stałe i ustawienia w jednym pliku .json. Przyda się przy zmianie telefonu albo gdy przeglądarka wyczyści dane strony.</p>
                 <div class="settings-backup-row">
                     <button type="button" class="settings-version-btn" id="settingsBackupSave">Zapisz kopię (.json)</button>
@@ -1502,8 +1515,8 @@
                     </div>
                 </div>
             </div>
+            <h4 class="settings-section">Skaner wzorów</h4>
             <div class="settings-field">
-                <label>Skaner wzorów</label>
                 <label class="settings-check">
                     <input type="checkbox" id="settingScannerHints">
                     <span><strong>Podpowiedź, gdzie są wzory</strong><br><small>Po otwarciu strony PDF lub zdjęcia przez chwilę widać obwódki wykrytych wzorów — stuknij w wzór, żeby go odczytać.</small></span>
@@ -1531,6 +1544,7 @@
                     </div>
                 </div>
             </div>
+            <h4 class="settings-section">Wersja aplikacji</h4>
             <div class="settings-version">
                 <span id="settingsVersion">Wersja —</span>
                 <button class="settings-version-btn" id="settingsCheckUpdate" type="button">Sprawdź aktualizacje</button>
@@ -1538,6 +1552,17 @@
                      więc mieszka tu, a nie w nagłówku. -->
                 <button class="settings-version-btn" id="cacheRefreshBtn" type="button"
                     title="Czyści pamięć podręczną aplikacji i przeładowuje stronę">Wyczyść cache i przeładuj</button>
+                <!-- [PL] AGPL par. 5d i 13: prawa autorskie, brak gwarancji, licencja i kod źródłowy w zasięgu ręki; tu też wymagane podpisy danych z sieci. -->
+                <div class="settings-legal" id="settingsLegal">
+                    <p>© 2026 mzmuda101-prog. Wolne oprogramowanie na licencji GNU AGPL v3: możesz je kopiować, zmieniać i rozdawać na jej warunkach. Bez żadnej gwarancji.</p>
+                    <div class="settings-backup-row">
+                        <a class="settings-version-btn" href="https://github.com/mzmuda101-prog/smart-kalkulator-pwa" target="_blank" rel="noopener">Kod źródłowy</a>
+                        <a class="settings-version-btn" href="https://github.com/mzmuda101-prog/smart-kalkulator-pwa/blob/main/LICENSE" target="_blank" rel="noopener">Licencja</a>
+                        <a class="settings-version-btn" href="https://github.com/mzmuda101-prog/smart-kalkulator-pwa/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">Cudze części</a>
+                        <a class="settings-version-btn" href="https://open-meteo.com/" target="_blank" rel="noopener">Pogoda i miejsca: Open-Meteo (CC BY 4.0)</a>
+                        <a class="settings-version-btn" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Trasy: © OpenStreetMap (ODbL)</a>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -1558,73 +1583,74 @@
 
     <!-- defer: statyczny UI (nagłówek, wyświetlacz, zakładki) maluje się ZANIM wykona się JS
          (app.js ~525 KB). Kolejność zachowana, DOM gotowy przed wykonaniem. -->
-    <script src="js/cache-bust.js?v=v1.09.73" data-phase="defer"></script>
-    <script defer src="version.js?v=v1.09.73"></script>
-    <script defer src="js/cursor-hint.js?v=v1.09.73"></script>
-    <script defer src="js/vendor/decimal.js?v=v1.09.73"></script>
-    <script defer src="js/nf-engine.js?v=v1.09.73"></script>
-    <script defer src="js/nf-bridge.js?v=v1.09.73"></script>
-    <script defer src="js/text-flow.js?v=v1.09.73"></script>
-    <script defer src="js/formula-flow.js?v=v1.09.73"></script>
-    <script defer src="js/result-flow.js?v=v1.09.73"></script>
-    <script defer src="js/money-decimal.js?v=v1.09.73"></script>
-    <script defer src="js/math-fns.js?v=v1.09.73"></script>
-    <script defer src="js/numeric-eval.js?v=v1.09.73"></script>
-    <script defer src="js/graph-engine.js?v=v1.09.73"></script>
-    <script defer src="js/data-tables.js?v=v1.09.73"></script>
-    <script defer src="js/format-pl.js?v=v1.09.73"></script>
-    <script defer src="js/pl-fold.js?v=v1.09.73"></script>
-    <script defer src="js/chem-elements.js?v=v1.09.73"></script>
-    <script defer src="js/chem-parse.js?v=v1.09.73"></script>
-    <script defer src="js/chem-balance.js?v=v1.09.73"></script>
-    <script defer src="js/chem-ox.js?v=v1.09.73"></script>
-    <script defer src="js/chem-redox.js?v=v1.09.73"></script>
-    <script defer src="js/smart-parser.js?v=v1.09.73"></script>
-    <script defer src="js/color-calc.js?v=v1.09.73"></script>
-    <script defer src="js/online-live.js?v=v1.09.73"></script>
-    <script defer src="js/smart-quantity.js?v=v1.09.73"></script>
-    <script defer src="js/quantity-algebra.js?v=v1.09.73"></script>
-    <script defer src="js/synonyms.js?v=v1.09.73"></script>
-    <script defer src="js/math-ast.js?v=v1.09.73"></script>
-    <script defer src="js/math-steps.js?v=v1.09.73"></script>
-    <script defer src="js/math-calculus.js?v=v1.09.73"></script>
-    <script defer src="js/math-limits.js?v=v1.09.73"></script>
-    <script defer src="js/formula-model.js?v=v1.09.73"></script>
-    <script defer src="js/formula-tree.js?v=v1.09.73"></script>
-    <script defer src="js/expr-to-latex.js?v=v1.09.73"></script>
-    <script defer src="js/step-formulas.js?v=v1.09.73"></script>
-    <script defer src="js/step-focus.js?v=v1.09.73"></script>
-    <script defer src="js/handbook.js?v=v1.09.73"></script>
-    <script defer src="js/step-why.js?v=v1.09.73"></script>
-    <script defer src="js/concepts.js?v=v1.09.73"></script>
-    <script defer src="js/solution-model.js?v=v1.09.73"></script>
-    <script defer src="js/math-complex.js?v=v1.09.73"></script>
-    <script defer src="js/math-matrix.js?v=v1.09.73"></script>
-    <script defer src="js/math-series.js?v=v1.09.73"></script>
-    <script defer src="js/math-ode.js?v=v1.09.73"></script>
-    <script defer src="js/solution-legacy.js?v=v1.09.73"></script>
-    <script defer src="js/solution-enrich.js?v=v1.09.73"></script>
-    <script defer src="js/solve-tree.js?v=v1.09.73"></script>
-    <script defer src="js/solve-methods.js?v=v1.09.73"></script>
-    <script defer src="js/solve-factor.js?v=v1.09.73"></script>
-    <script defer src="js/methods-limits.js?v=v1.09.73"></script>
-    <script defer src="js/chem-steps.js?v=v1.09.73"></script>
-    <script defer src="js/steps-view.js?v=v1.09.73"></script>
-    <script defer src="js/scroll-fade.js?v=v1.09.73"></script>
-    <script defer src="js/formula-keys.js?v=v1.09.73"></script>
-    <script defer src="js/latex-to-expr.js?v=v1.09.73"></script>
-    <script defer src="js/hint-rules.js?v=v1.09.73"></script>
-    <script defer src="js/model-store.js?v=v1.09.73"></script>
-    <script defer src="js/formula-ocr.js?v=v1.09.73"></script>
-    <script defer src="js/notepad-format.js?v=v1.09.73"></script>
-    <script defer src="js/notepad-engine.js?v=v1.09.73"></script>
-    <script defer src="command-definitions.js?v=v1.09.73"></script>
-    <script defer src="js/calc-layout-tune.js?v=v1.09.73"></script>
-    <script defer src="js/warsztat.js?v=v1.09.73"></script>
-    <script defer src="js/graph-ui.js?v=v1.09.73"></script>
-    <script defer src="js/notepad-ui.js?v=v1.09.73"></script>
-    <script defer src="js/calc-display-fit.js?v=v1.09.73"></script>
-    <script defer src="app.js?v=v1.09.73"></script>
+    <script src="js/cache-bust.js?v=v1.10.06" data-phase="defer"></script>
+    <script defer src="version.js?v=v1.10.06"></script>
+    <script defer src="js/cursor-hint.js?v=v1.10.06"></script>
+    <script defer src="js/vendor/decimal.js?v=v1.10.06"></script>
+    <script defer src="js/nf-engine.js?v=v1.10.06"></script>
+    <script defer src="js/nf-bridge.js?v=v1.10.06"></script>
+    <script defer src="js/text-flow.js?v=v1.10.06"></script>
+    <script defer src="js/formula-flow.js?v=v1.10.06"></script>
+    <script defer src="js/result-flow.js?v=v1.10.06"></script>
+    <script defer src="js/result-carry.js?v=v1.10.06"></script>
+    <script defer src="js/money-decimal.js?v=v1.10.06"></script>
+    <script defer src="js/math-fns.js?v=v1.10.06"></script>
+    <script defer src="js/numeric-eval.js?v=v1.10.06"></script>
+    <script defer src="js/graph-engine.js?v=v1.10.06"></script>
+    <script defer src="js/data-tables.js?v=v1.10.06"></script>
+    <script defer src="js/format-pl.js?v=v1.10.06"></script>
+    <script defer src="js/pl-fold.js?v=v1.10.06"></script>
+    <script defer src="js/chem-elements.js?v=v1.10.06"></script>
+    <script defer src="js/chem-parse.js?v=v1.10.06"></script>
+    <script defer src="js/chem-balance.js?v=v1.10.06"></script>
+    <script defer src="js/chem-ox.js?v=v1.10.06"></script>
+    <script defer src="js/chem-redox.js?v=v1.10.06"></script>
+    <script defer src="js/smart-parser.js?v=v1.10.06"></script>
+    <script defer src="js/color-calc.js?v=v1.10.06"></script>
+    <script defer src="js/online-live.js?v=v1.10.06"></script>
+    <script defer src="js/smart-quantity.js?v=v1.10.06"></script>
+    <script defer src="js/quantity-algebra.js?v=v1.10.06"></script>
+    <script defer src="js/synonyms.js?v=v1.10.06"></script>
+    <script defer src="js/math-ast.js?v=v1.10.06"></script>
+    <script defer src="js/math-steps.js?v=v1.10.06"></script>
+    <script defer src="js/math-calculus.js?v=v1.10.06"></script>
+    <script defer src="js/math-limits.js?v=v1.10.06"></script>
+    <script defer src="js/formula-model.js?v=v1.10.06"></script>
+    <script defer src="js/formula-tree.js?v=v1.10.06"></script>
+    <script defer src="js/expr-to-latex.js?v=v1.10.06"></script>
+    <script defer src="js/step-formulas.js?v=v1.10.06"></script>
+    <script defer src="js/step-focus.js?v=v1.10.06"></script>
+    <script defer src="js/handbook.js?v=v1.10.06"></script>
+    <script defer src="js/step-why.js?v=v1.10.06"></script>
+    <script defer src="js/concepts.js?v=v1.10.06"></script>
+    <script defer src="js/solution-model.js?v=v1.10.06"></script>
+    <script defer src="js/math-complex.js?v=v1.10.06"></script>
+    <script defer src="js/math-matrix.js?v=v1.10.06"></script>
+    <script defer src="js/math-series.js?v=v1.10.06"></script>
+    <script defer src="js/math-ode.js?v=v1.10.06"></script>
+    <script defer src="js/solution-legacy.js?v=v1.10.06"></script>
+    <script defer src="js/solution-enrich.js?v=v1.10.06"></script>
+    <script defer src="js/solve-tree.js?v=v1.10.06"></script>
+    <script defer src="js/solve-methods.js?v=v1.10.06"></script>
+    <script defer src="js/solve-factor.js?v=v1.10.06"></script>
+    <script defer src="js/methods-limits.js?v=v1.10.06"></script>
+    <script defer src="js/chem-steps.js?v=v1.10.06"></script>
+    <script defer src="js/steps-view.js?v=v1.10.06"></script>
+    <script defer src="js/scroll-fade.js?v=v1.10.06"></script>
+    <script defer src="js/formula-keys.js?v=v1.10.06"></script>
+    <script defer src="js/latex-to-expr.js?v=v1.10.06"></script>
+    <script defer src="js/hint-rules.js?v=v1.10.06"></script>
+    <script defer src="js/model-store.js?v=v1.10.06"></script>
+    <script defer src="js/formula-ocr.js?v=v1.10.06"></script>
+    <script defer src="js/notepad-format.js?v=v1.10.06"></script>
+    <script defer src="js/notepad-engine.js?v=v1.10.06"></script>
+    <script defer src="command-definitions.js?v=v1.10.06"></script>
+    <script defer src="js/calc-layout-tune.js?v=v1.10.06"></script>
+    <script defer src="js/warsztat.js?v=v1.10.06"></script>
+    <script defer src="js/graph-ui.js?v=v1.10.06"></script>
+    <script defer src="js/notepad-ui.js?v=v1.10.06"></script>
+    <script defer src="js/calc-display-fit.js?v=v1.10.06"></script>
+    <script defer src="app.js?v=v1.10.06"></script>
 </body>
 
 </html>

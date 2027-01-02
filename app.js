@@ -58,6 +58,7 @@
             //   fxBackup — dla trybów 'nbp'/'frankfurter': gdy główny silnik padnie, dobierz z drugiego.
             //   defaultUnits — domyślna jednostka WYŚWIETLANIA per kategoria; '__auto__' = czytelny autodobór.
             settings: { defaultCurrency: 'PLN', fxEngine: 'auto', fxBackup: true, onlineQueries: true,
+                        /** @type {Record<string, string>} */
                         defaultUnits: { speed: '__auto__', length: '__auto__', mass: '__auto__', volume: '__auto__',
                                       time: '__auto__', area: '__auto__', data: '__auto__', angle: '' },
                         notepadFold: false, // notatnik: zwijaj wyrażenia do wyników (tryb fold)
@@ -101,6 +102,7 @@
             constants: [],
             // History
             history: [],
+            /** @type {{graph?: any[], engineering?: any[]}} */
             recentCommands: {
                 graph: [], // unified (was: engineering + graph)
             },
@@ -226,7 +228,8 @@
             notepad: 'matm0_notepad',     // (legacy: pojedyncza notatka — migrowana do notepads)
             notepads: 'matm0_notepads',   // wiele notatek: { notes:[{id,text,updatedAt}], currentId }
             notepadGlobals: 'matm0_notepad_globals', // zmienne DZIELONE między notatkami (@nazwa)
-            session: 'matm0_session',     // K15: wyrażenie w polu + ostatni widok (iOS ubija PWA w tle)
+            session: 'matm0_session',     // K15: wyrażenie w polu, ostatni widok, pozycja notatki, pola Warsztatu (iOS ubija PWA w tle)
+            sessionTry: 'matm0_session_try', // ile razy z rzędu odtwarzanie sesji nie dotrwało do końca
             handbookLast: 'matm0_handbook_last', // Audyt #30: ostatnio czytane hasło/dział w Podręczniku
         };
 
@@ -248,6 +251,11 @@
             mine.sort(function(a, b) { return Number(b.slice(key.length + 9)) - Number(a.slice(key.length + 9)); });
             mine.slice(keep).forEach(function(k) { localStorage.removeItem(k); });
         }
+        /** Odkłada uszkodzony zapis; razem z nim zostają najwyżej 3 kopie (test/e2e/qol-theme-undo.spec.js). Rzuca, gdy brak miejsca. */
+        function _keepCorrupt(key, raw) {
+            _pruneCorrupt(key, 2);
+            localStorage.setItem(key + '_corrupt_' + Date.now(), raw);
+        }
         function _loadStoredJSON(key, apply, onFail) {
             var raw = null;
             try { raw = localStorage.getItem(key); } catch (e) { return; }
@@ -255,7 +263,7 @@
             try {
                 apply(JSON.parse(raw));
             } catch (e) {
-                try { _pruneCorrupt(key, 2); localStorage.setItem(key + '_corrupt_' + Date.now(), raw); } catch (e2) {}
+                try { _keepCorrupt(key, raw); } catch (e2) {}
                 _storageCorruptKeys.push(key);
                 if (onFail) onFail();
             }
@@ -379,8 +387,10 @@
         function saveConstants() {
             try {
                 localStorage.setItem(STORAGE_KEYS.constants, JSON.stringify(STATE.constants));
+                return true;
             } catch (e) {
                 showToast('Brak miejsca na stałe', 'error');
+                return false;
             }
         }
 
@@ -400,10 +410,28 @@
            [EN] Toast Notification
            ============================================================ */
         let toastTimer = null;
+        // Kalkulator: dół ekranu to klawisze i narzędzia, więc dymek siada na górnym pasku. Notatnik, wykres na pełnym ekranie i Ustawienia zostają przy dole.
+        function _toastAtTop() {
+            var b = document.body.classList;
+            return STATE.activeTab === 'calculator' && !b.contains('notepad-open') && !b.contains('graph-fs-open') && !b.contains('settings-open');
+        }
         function _positionToast() {
             if (!toast) return;
             var vv = window.visualViewport;
             var viewportWidth = vv ? vv.width : window.innerWidth;
+            toast.style.left = ''; toast.style.maxWidth = '';
+            if (toast.hasAttribute('data-top')) {
+                toast.style.top = ''; toast.style.bottom = '';
+                // Telefon: dymek z „Cofnij” mieści się na lewo od przycisków nagłówka (motyw, Ustawienia), żeby nie przejmował ich stuknięć.
+                var firstBtn = viewportWidth < 640 && toast.classList.contains('has-action')
+                    && Array.from(document.querySelectorAll('.header-actions > button')).find(function(b) { return b.getBoundingClientRect().width > 0; });
+                if (firstBtn) {
+                    var room = Math.max(202, firstBtn.getBoundingClientRect().left);
+                    toast.style.left = room / 2 + 'px';
+                    toast.style.maxWidth = (room - 12) + 'px';
+                }
+                return;
+            }
             if (viewportWidth >= 640) {
                 toast.style.top = '';
                 toast.style.bottom = '';
@@ -434,6 +462,20 @@
             toast.style.top = '';
             toast.style.bottom = '';
         }
+        // Zmiana ekranu przy widocznym dymku: staje na nowym miejscu od razu, a „Cofnij” dalej działa.
+        function _toastFollow() {
+            if (!toast || !toast.classList.contains('show')) return;
+            // [EN] rada o klawiszach dotyczy tylko ekranu z klawiszami: na innym znika, zamiast iść za użytkownikiem
+            if (toast.classList.contains('is-key-tip') && !_toastAtTop()) { clearTimeout(toastTimer); _clearToastMorph(); toast.classList.remove('show'); return; }
+            if (toast.hasAttribute('data-top') === _toastAtTop()) return;
+            _clearToastMorph();
+            toast.style.transition = 'none';
+            toast.toggleAttribute('data-top', _toastAtTop());
+            _positionToast();
+            void toast.offsetWidth;
+            toast.style.transition = '';
+        }
+        if (typeof MutationObserver === 'function') new MutationObserver(_toastFollow).observe(document.body, { attributes: true, attributeFilter: ['class'] }); // Notatnik, Ustawienia, wykres na pełnym ekranie
         function _queueToastPosition() { requestAnimationFrame(_positionToast); }
         window.addEventListener('resize', _queueToastPosition);
         if (window.visualViewport) window.visualViewport.addEventListener('resize', _queueToastPosition);
@@ -468,6 +510,7 @@
             var oldW = canMorph ? toast.getBoundingClientRect().width : 0;
             _clearToastMorph();
             toast.className = 'toast ' + (type || '');
+            toast.toggleAttribute('data-top', _toastAtTop());
             var msgSpan = document.createElement('span');
             msgSpan.className = 'toast-msg';
             msgSpan.textContent = _toastPlainText(message);
@@ -517,8 +560,10 @@
                     }, toastDur + 30);
                 }
             } else {
-                // [EN] Force reflow to restart animation
+                // [EN] Force reflow to restart animation; bez przejścia, żeby po zmianie krawędzi (góra/dół) dymek nie jechał przez cały ekran
+                toast.style.transition = 'none';
                 void toast.offsetWidth;
+                toast.style.transition = '';
                 toast.classList.add('show');
                 _positionToast();
             }
@@ -550,11 +595,11 @@
         (function _initDetailsAccordionFallback() {
             if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('interpolate-size', 'allow-keywords')) return;
             document.addEventListener('click', function(e) {
-                var target = e.target;
+                var target = /** @type {Element} */ (e.target);
                 if (!target || !target.closest) return;
                 var summary = target.closest('details.command-panel > summary, details.section-panel > summary');
                 if (!summary) return;
-                var det = summary.parentElement;
+                var det = /** @type {HTMLDetailsElement & {_detAnim?: Animation}} */ (summary.parentElement);
                 if (!det || det.tagName !== 'DETAILS' || typeof det.animate !== 'function' || _isReducedMotion()) return;
                 e.preventDefault();
                 if (det._detAnim) {
@@ -695,6 +740,7 @@
             }
         }
 
+        /** @returns {Promise<void>} */
         function copyText(text) {
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 return navigator.clipboard.writeText(text);
@@ -1087,9 +1133,12 @@
             el.setAttribute('data-nf', '');
             if (prev === next && !first) return;
             var oldW = prevW != null ? prevW : (!first && el.hasAttribute('data-nf-w') ? el.getBoundingClientRect().width : 0);
-            var usedOfficial = _NF_BRIDGE && _NF_BRIDGE.sync(el, next, { animate: !first && !!prev, prevText: prev });
+            // [EN] setki cyfr (1000! w Notatniku) to zwykły tekst: element na każdą cyfrę blokował ekran na sekundy, a dymek i tak je ucina
+            var tooLong = Math.max(prev.length, next.length) > 120;
+            var usedOfficial = !tooLong && _NF_BRIDGE && _NF_BRIDGE.sync(el, next, { animate: !first && !!prev, prevText: prev });
             if (!usedOfficial) {
-                if (first || !prev || !_renderFlow(el, prev, next, markup || _flowAppendText)) {
+                if (tooLong) el.textContent = next;
+                else if (first || !prev || !_renderFlow(el, prev, next, markup || _flowAppendText)) {
                     el.textContent = '';
                     (markup || _flowAppendText)(el, next);
                 }
@@ -1138,11 +1187,11 @@
 
         document.addEventListener('pointerdown', function(e) {
             /* Sprawdź czy element jest na liście wykluczeń */
-            var skip = NO_HAPTIC.some(function(sel) { return !!e.target.closest(sel); });
+            var skip = NO_HAPTIC.some(function(sel) { return !!(/** @type {Element} */ (e.target)).closest(sel); });
             if (skip) return;
 
             /* Sprawdź czy element w ogóle powinien wibrować */
-            if (!e.target.closest('button, .history-item, .calc-result, input[type="button"]')) return;
+            if (!(/** @type {Element} */ (e.target)).closest('button, .history-item, .calc-result, input[type="button"]')) return;
 
             /* Zapamiętaj pozycję palca/kursora */
             _hapticDown = { x: e.clientX, y: e.clientY };
@@ -1243,9 +1292,10 @@
             // kawałków OD RAZU (flush), żeby zakładka była kompletna; każde zadanie i tak raz.
             if (tabName !== 'calculator') flushDeferredInit();
             STATE.activeTab = tabName;
+            _toastFollow();
             var titles = {
                 calculator: 'Kalkulator — Smart Kalkulator',
-                komenda:    'Komenda — Smart Kalkulator',
+                komenda:    'Wykresy i komendy — Smart Kalkulator',
                 warsztat:   'Warsztat — Smart Kalkulator',
                 constants:  'Moje Stałe — Smart Kalkulator',
                 podrecznik: 'Podręcznik — Smart Kalkulator',
@@ -1316,9 +1366,9 @@
             if (!active) return;
             if (tabNav.scrollWidth - tabNav.clientWidth <= 2) return; // nie ma czego przewijać
             active.scrollIntoView({
-                inline: 'nearest',
+                inline: 'center', // [EN] jak scroll-snap-align w styles.css; „nearest” stawało obok punktu przyciągania i pasek dociągał się do sąsiada, ucinając aktywną
                 block: 'nearest',
-                behavior: smooth && !_prefersReducedMotion ? 'smooth' : 'auto',
+                behavior: smooth && !_isReducedMotion() ? 'smooth' : 'auto',
             });
         }
         if (tabNav) {
@@ -1337,7 +1387,7 @@
         function syncWideLayout() {
             var wide = _wideMQ && _wideMQ.matches;
             // 1) Panel WEJŚCIA komendy domyślnie rozwinięty (sterowanie od razu widoczne obok wykresu).
-            var kc = document.getElementById('komendaInputCard');
+            var kc = /** @type {HTMLDetailsElement|null} */ (document.getElementById('komendaInputCard'));
             if (kc && wide) kc.open = true;
             // 2) Historia jako STAŁY panel boczny kalkulatora (dok) zamiast wysuwanej szuflady.
             //    Przenosimy <aside> do #panel-calculator; CSS .history-drawer w środku panelu robi z niej
@@ -1488,7 +1538,7 @@
                         var btn = document.createElement('button');
                         btn.type = 'button';
                         btn.className = 'calc-btn calc-btn--' + row[i + 1];
-                        btn.textContent = row[i];
+                        btn.textContent = row[i] === '.' ? ',' : row[i];
                         btn.setAttribute('data-action', row[i]);
                         if (btnAria[row[i]]) btn.setAttribute('aria-label', btnAria[row[i]]);
                         calcGrid.appendChild(btn);
@@ -1676,13 +1726,18 @@
             _calcExitPos = -1;
             if (changed) {
                 _calcCommitValue(expr, range.start, range.end, {
-                    skipSel: true, noUndo: !!o.noUndo,
+                    skipSel: true, noUndo: !!o.noUndo, carry: _carryTree(prevFt, nextSt.tree),
                     ftPrev: prevFt, ftNext: { tree: nextSt.tree, cursor: nextSt.cursor }
                 });
             }
             _fkApplySel(range.start, range.end, !!o.keepFocus, !!o.focusText);
             if (changed) liveEval();
             else { _syncCalcDrawn(); _placeInlineHint(); }
+        }
+        /** Znak (nie klocek) tuż przed kursorem w drzewie albo ''. */
+        function _ftPrevVal(st) {
+            var sl = window.MATM0_FTREE.findSlot(st.tree, st.cursor.slotId), it = sl && sl.items[st.cursor.index - 1];
+            return (it && it.value) || '';
         }
         function _ftOvertypeEq(st) {
             var FT = window.MATM0_FTREE;
@@ -1766,12 +1821,13 @@
         function setCalcExpression(expr, opts) {
             if (!calcExpr) return null;
             var val = expr == null ? '' : String(expr);
+            if (val.length > CALC_MAX_EXPR_CHARS) { _calcLimitNotice('chars'); return calcExpr; } // pole i historia ⌘Z zostają bez zmian
             var o = opts || {};
             var ns = o.selStart != null ? o.selStart : val.length;
             var ne = o.selEnd != null ? o.selEnd : ns;
             if (!o.keepEvalState) _clearCalcEvalState();
             _ftVarSel = false;
-            _calcCommitValue(val, ns, ne, { noUndo: !!o.noUndo, skipSel: !o.focus });
+            _calcCommitValue(val, ns, ne, { noUndo: !!o.noUndo, skipSel: !o.focus, carry: o.carry, edit: o.edit, doubt: o.doubt });
             if (o.focus) {
                 try { calcExpr.focus({ preventScroll: !!o.preventScroll }); } catch (err) { try { calcExpr.focus(); } catch (e2) {} }
                 try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
@@ -1793,19 +1849,17 @@
             var ac = initCalcAutocomplete(calcExpr, calcExprAC);
 
             // [EN] helper wspólnej ścieżki edycji diffem dla beforeinput (pamięta 1 krok ⌘Z tylko przy realnej zmianie)
-            function _calcApplyEditDiff(v, nextVal, ns, ne) {
+            function _calcApplyEditDiff(v, nextVal, ns, ne, edit) { // [EN] edit(tekst) → { value }: ta sama zmiana, do odszukania wyniku po „=”
                 if (nextVal === v) {
-                    try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
-                    _kbSyncSel();
+                    _calcPlaceCaret(ns, ne);
                     if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
                     return;
                 }
                 var ia = 0, ibc = v.length, ibn = nextVal.length;
                 while (ia < ibc && ia < ibn && v.charAt(ia) === nextVal.charAt(ia)) ia++;
                 while (ibc > ia && ibn > ia && v.charAt(ibc - 1) === nextVal.charAt(ibn - 1)) { ibc--; ibn--; }
-                _calcEditRange(ia, ibc, nextVal.slice(ia, ibn));
-                try { calcExpr.setSelectionRange(ns, ne); } catch (err) {}
-                _kbSyncSel();
+                _calcEditRange(ia, ibc, nextVal.slice(ia, ibn), edit && { carry: _carryFollow(edit) });
+                _calcPlaceCaret(ns, ne);
                 _ftSyncFromField({ syncCursor: true, sel: { start: ns, end: ne } });
                 liveEval();
                 if (!_fxLatex) _syncCalcDrawn();
@@ -1832,7 +1886,6 @@
             }
 
             // [EN] strzałki + Tab w rysunku (komputer, iPad) — model 2D i skoki między okienkami □
-            var _STACKED_SCOPES = { numer: 1, denom: 1, num: 1, den: 1, from: 1, to: 1, lo: 1, hi: 1, row: 1, lhs: 1, rhs: 1, order: 1, deg: 1, n: 1, k: 1 };
             function _handleFormulaKeydown(e) {
                 if (e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return false;
                 var FK = window.MATM0_FKEYS, FT = window.MATM0_FTREE, nv = calcExpr.value;
@@ -1865,45 +1918,9 @@
                 if (e.shiftKey) return false;
                 if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !acOpenK) {
                     if (!_calcDrawnEdit() || !_calcFormulaCover()) return false;
-                    var ftV = _ftActive(true);
-                    if (ftV && FT && !FT.isTreeEmpty(ftV.tree)) {
-                        var nextV = e.key === 'ArrowUp' ? FT.moveUp(ftV) : FT.moveDown(ftV);
-                        if (nextV !== ftV) {
-                            e.preventDefault();
-                            _ftCommit(nextV, { keepFocus: true });
-                            return true;
-                        }
-                        var pathV = FT.findPath(ftV.tree, ftV.cursor.slotId) || [];
-                        for (var piV = pathV.length - 1; piV >= 1; piV--) {
-                            if (_STACKED_SCOPES[pathV[piV].slot.name]) { e.preventDefault(); return true; }
-                        }
-                        return false;
-                    }
-                    var modelV = _calcModelFor(nv);
-                    if (!modelV || !window.MATM0_FMODEL) return false;
-                    var vDir = e.key === 'ArrowDown' ? 1 : -1;
-                    if (typeof window.MATM0_FMODEL.stepVertical === 'function') {
-                        var mv = window.MATM0_FMODEL.stepVertical(modelV, s0, e0, _calcExitPos === s0 && s0 === e0, vDir);
-                        if (mv) {
-                            e.preventDefault();
-                            _calcExitPos = mv.exit ? mv.selStart : -1;
-                            try { calcExpr.setSelectionRange(mv.selStart, mv.selEnd); } catch (err) {}
-                            _kbSyncSel();
-                            if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
-                            return true;
-                        }
-                    }
-                    // [EN] Wewnątrz piętra ułamka / granic / wierszy klamry na krawędzi: nie nadpisuj wzoru historią
-                    var curSc = window.MATM0_FMODEL.activeScope(modelV, s0, e0, _calcExitPos === s0 && s0 === e0);
-                    if (!curSc && s0 !== e0 && modelV.stops) {
-                        var slSt = modelV.stops.find(function(st) { return st.slot && st.pos === s0 && st.end === e0; });
-                        curSc = slSt ? modelV.scopes[slSt.scopeId] : null;
-                    }
-                    while (curSc && curSc.kind !== 'root') {
-                        if (_STACKED_SCOPES[curSc.kind]) { e.preventDefault(); return true; }
-                        curSc = curSc.parentId >= 0 ? modelV.scopes[curSc.parentId] : null;
-                    }
-                    return false;
+                    if (!_calcVertical(e.key === 'ArrowDown')) return false;
+                    e.preventDefault();
+                    return true;
                 }
                 if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
                 if (e.key === 'ArrowRight' && _calcChemPlus({ start: s0, end: e0 }, true)) { e.preventDefault(); return true; }
@@ -1959,6 +1976,13 @@
                 }
             });
 
+            // [EN] wpisanie albo wklejenie w miejsce zaznaczonego wyniku (nawet tych samych cyfr) to nowa liczba — liczy się to, co widać
+            calcExpr.addEventListener('beforeinput', function(e) {
+                if (/^history/.test(e.inputType || '') || calcExpr.selectionStart === calcExpr.selectionEnd) return; // [EN] Cofnij/Ponów mają zapis w swoim stosie
+                if (!_carryEdit(calcExpr.selectionStart, calcExpr.selectionEnd).edit) _calcCarry = null;
+                _calcPrev = null;
+            });
+
             // 2. paste — konwersja LaTeX / MathML ze schowka
             calcExpr.addEventListener('paste', function(e) {
                 var L = window.MATM0_LATEX;
@@ -1976,7 +2000,7 @@
                 var en = calcExpr.selectionEnd != null ? calcExpr.selectionEnd : s;
                 if (STATE.calc.justEvaluated && s === 0 && en === v.length) STATE.calc.justEvaluated = false;
                 var next = v.slice(0, s) + conv + v.slice(en);
-                _calcCommitValue(next, s + conv.length, s + conv.length);
+                _calcCommitValue(next, s + conv.length, s + conv.length, _carryEdit(s, en));
                 _kbSyncSel();
                 liveEval();
             });
@@ -1989,6 +2013,11 @@
                     return;
                 }
                 var FK = window.MATM0_FKEYS, FT = window.MATM0_FTREE;
+                if (e.inputType === 'insertText' && e.cancelable && !e.isComposing && /^[\^²³]/.test(e.data || '') && _wrapExactForPow() && !(e.data === '^' && _ftActive(true))) {
+                    e.preventDefault(); // [EN] pole zmienione w beforeinput: WebKit gubi wtedy wpisywany znak, więc wstawiamy go sami
+                    _insertCalcExprText(e.data);
+                    return;
+                }
                 // [EN] ⌫ systemowe (także Gboard bez keydown 8) przy □ — drzewo MATM0_FTREE albo fallback smartBackspace
                 // [EN] !cancelable / isComposing (IME Gboard): preventDefault nic nie da — natywne kasowanie zostaje, nie dokładamy swojego
                 if (e.inputType === 'deleteContentBackward' && e.cancelable && !e.isComposing) {
@@ -1997,15 +2026,23 @@
                     var ftBk = FT ? _ftActive(true) : null;
                     if (ftBk && !FT.isTreeEmpty(ftBk.tree) && (bs === be || (be === bs + 1 && bv.charAt(bs) === FT.SLOT) || _ftVarSel)) {
                         e.preventDefault();
-                        _ftCommit(FT.backspace(ftBk), { keepFocus: true });
+                        var bkNext = FT.backspace(ftBk);
+                        if (_ftPrevVal(ftBk)) {
+                            var bkAt = _calcCaretBefore(FT.toExpr(bkNext.tree), FT.cursorToRange(bkNext.tree, bkNext.cursor).start);
+                            if (bkAt >= 0) bkNext = FT.setCursor(bkNext, FT.cursorFromRange(bkNext.tree, bkAt));
+                        }
+                        _ftCommit(bkNext, { keepFocus: true });
                         return;
                     }
                     if (!FK) return;
                     // [EN] przejmujemy tylko, gdy mądre kasowanie robi coś innego niż zwykłe (□, klocek lim, powrót □ w „()”)
                     var plain = bs !== be ? bv.slice(0, bs) + bv.slice(be) : bv.slice(0, Math.max(0, bs - 1)) + bv.slice(bs);
-                    if (FK.smartBackspace(bv, bs, be).value === plain && !_calcUnitBksp(bv, bs, be)) return;
+                    var isPlain = FK.smartBackspace(bv, bs, be).value === plain && !_calcUnitBksp(bv, bs, be);
+                    var backAt = isPlain && bs === be ? _calcCaretBefore(plain, bs - 1) : -1;
+                    if (isPlain && (backAt < 0 || backAt === bs - 1)) return;
                     e.preventDefault();
                     _calcSmartBackspace(bs, be);
+                    if (backAt >= 0) _calcPlaceCaret(backAt, backAt);
                     liveEval();
                     return;
                 }
@@ -2019,10 +2056,21 @@
                             _ftCommit(FT.insertChar(FT.backspace(ftIn), chIn), { keepFocus: true });
                             return;
                         }
+                        var prevVal = _ftPrevVal(ftIn);
+                        // [EN] 100/4+20: pole skończone wpisanym znakiem zostawiamy za sobą — reguła wspólna ze ścieżką tekstową niżej
+                        var exitFt = function(st, ch) {
+                            return FK ? FT.exitFields(st, function(kind, text, hasNext) { return FK.fieldEnds(kind, text, ch, hasNext && _calcCaretMoved()); }) : st;
+                        };
+                        if (chIn === '=' && (prevVal === '<' || prevVal === '>' || prevVal === '!')) {
+                            e.preventDefault();
+                            var relCh = prevVal === '<' ? '≤' : prevVal === '>' ? '≥' : '≠';
+                            _ftCommit(FT.insertChar(exitFt(FT.backspace(ftIn), relCh), relCh), { keepFocus: true });
+                            return;
+                        }
+                        ftIn = exitFt(ftIn, chIn);
                         var curSl = FT.findSlot(ftIn.tree, ftIn.cursor.slotId);
                         var prevIt = curSl && ftIn.cursor.index > 0 ? curSl.items[ftIn.cursor.index - 1] : null;
-                        var prevVal = prevIt && (prevIt.kind === 'ch' || prevIt.kind === 'sym') ? prevIt.value : '';
-                        var isUnitPre = /(?:^|\d\s*)[a-zA-Z]{1,3}$/.test(ftv.slice(0, fts));
+                        var isUnitPre = /(?:^|\d\s*)[a-zA-Z]{1,3}$/.test(ftv.slice(0, FT.cursorToRange(ftIn.tree, ftIn.cursor).start));
                         if (chIn === '/' && !isUnitPre && (!prevIt || prevIt.kind !== 'fn')) {
                             e.preventDefault();
                             _ftCommit(FT.insertNode(ftIn, 'frac'), { keepFocus: true });
@@ -2033,28 +2081,9 @@
                             _ftCommit(FT.insertNode(ftIn, 'pow'), { keepFocus: true });
                             return;
                         }
-                        if (chIn === '=' && (prevVal === '<' || prevVal === '>' || prevVal === '!')) {
-                            e.preventDefault();
-                            var relCh = prevVal === '<' ? '≤' : prevVal === '>' ? '≥' : '≠';
-                            _ftCommit(FT.insertChar(FT.backspace(ftIn), relCh), { keepFocus: true });
-                            return;
-                        }
                         if (chIn === '>' && prevVal === '-') {
                             e.preventDefault();
                             _ftCommit(FT.insertChar(FT.backspace(ftIn), '→'), { keepFocus: true });
-                            return;
-                        }
-                        if (chIn === '+' || chIn === '-' || chIn === '−') {
-                            var ftOp = ftIn;
-                            var pOp = FT.findPath(ftIn.tree, ftIn.cursor.slotId);
-                            var topOp = pOp && pOp[pOp.length - 1];
-                            if (topOp && topOp.parentBlock && topOp.parentBlock.kind === 'pow' && topOp.slot.name === 'exp' &&
-                                ftIn.cursor.index === topOp.slot.items.length && topOp.slot.items.length > 0 &&
-                                topOp.slot.items.every(function(it) { return (it.kind === 'ch' || it.kind === 'sym') && /^[0-9.,]$/.test(it.value); })) {
-                                ftOp = FT.moveRight(ftOp);
-                            }
-                            e.preventDefault();
-                            _ftCommit(FT.insertChar(ftOp, chIn), { keepFocus: true });
                             return;
                         }
                         if (chIn === '=') {
@@ -2065,7 +2094,7 @@
                                 return;
                             }
                         }
-                        if (/^[0-9.,*×÷=]$/.test(chIn)) {
+                        if (/^[0-9.,+\-−*×÷=]$/.test(chIn)) {
                             e.preventDefault();
                             _ftCommit(FT.insertChar(ftIn, chIn), { keepFocus: true });
                             return;
@@ -2074,8 +2103,8 @@
                 }
                 if (!FK || e.inputType !== 'insertText' || !e.data) return;
                 var s = calcExpr.selectionStart, en = calcExpr.selectionEnd;
-                if (s == null || s !== en) return;
                 var v = calcExpr.value;
+                if (s == null || (s !== en && !(en === s + 1 && v.charAt(s) === FK.SLOT))) return; // [EN] zaznaczone puste □ to też kursor: „(” ma dać (□), nie samo „(”
                 var exitPre = _calcExitPrefix(e.data);
                 if (e.cancelable && !e.isComposing && (exitPre || e.data.length === 1)) {
                     var onSlot = v.charAt(s) === FK.SLOT || (s > 0 && v.charAt(s - 1) === FK.SLOT);
@@ -2091,22 +2120,28 @@
                                 return !!(C.parseSpecies && C.parseSpecies(tk));
                             });
                         })());
-                        var phys = FK.physicalBeforeInput(v, s, en, e.data, {
-                            isSentence: document.body.classList.contains('calc-sentence'),
-                            isChem: isChem || isChemPre,
-                            isChemPrefix: isChemPre
-                        });
+                        var moved = _calcCaretMoved();
+                        var editP = function(t) {
+                            return FK.physicalBeforeInput(t, s, en, e.data, {
+                                isSentence: document.body.classList.contains('calc-sentence'),
+                                isChem: isChem || isChemPre,
+                                isChemPrefix: isChemPre,
+                                moved: moved
+                            });
+                        };
+                        var phys = editP(v);
                         if (phys) {
                             e.preventDefault();
-                            _calcApplyEditDiff(v, phys.value, phys.selStart, phys.selEnd);
+                            _calcApplyEditDiff(v, phys.value, phys.selStart, phys.selEnd, editP);
                             return;
                         }
                     }
                     var plainIns = v.slice(0, s) + e.data + v.slice(en);
-                    var fkIns = !onSlot ? FK.insertTemplate(v, s, en, { label: e.data, ins: exitPre + e.data }) : null;
+                    var editI = function(t) { return FK.insertTemplate(t, s, en, { label: e.data, ins: exitPre + e.data }); };
+                    var fkIns = !onSlot ? editI(v) : null;
                     if (fkIns && (fkIns.value !== plainIns || fkIns.selStart !== s + e.data.length)) {
                         e.preventDefault();
-                        _calcApplyEditDiff(v, fkIns.value, fkIns.selStart, fkIns.selEnd);
+                        _calcApplyEditDiff(v, fkIns.value, fkIns.selStart, fkIns.selEnd, editI);
                         return;
                     }
                     if (exitPre) {
@@ -2183,18 +2218,7 @@
                     copyCurrentCalcResult();
                     return;
                 }
-                if (STATE.calc.justEvaluated && !e.metaKey && !e.ctrlKey && !e.altKey) {
-                    // Fizyczna klawiatura ma te same zasady co pad: cyfra/tekst zaczyna nową
-                    // kalkulację, operator kontynuuje na wyniku. Kliknięcie w pole powyżej
-                    // wyłącza ten stan, więc ręczna edycja pozostaje możliwa.
-                    if (['+', '-', '*', '/', '×', '÷', '%'].indexOf(e.key) !== -1) {
-                        STATE.calc.justEvaluated = false;
-                    } else if (e.key !== '=' && e.key.length === 1) {
-                        _beginFreshCalcAfterEquals();
-                    } else if (e.key === 'Backspace' || e.key === 'Delete') {
-                        STATE.calc.justEvaluated = false;
-                    }
-                }
+                if (!e.metaKey && !e.ctrlKey && !e.altKey) _calcKeyAfterEquals(e.key);
                 if (e.defaultPrevented) return;
                 var acOpen = !!(calcExprAC && calcExprAC.classList.contains('open'));
                 if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !acOpen) {
@@ -2212,7 +2236,7 @@
                         if (mPath && mPath.some(function(f) { return f.parentBlock && f.parentBlock.kind === 'matrix'; })) {
                             var nxtM = window.MATM0_FTREE.nextPlaceholder(_ftState, { wrap: false });
                             if (nxtM && nxtM.cursor.slotId !== _ftState.cursor.slotId) {
-                                _ftApply(nxtM);
+                                _ftCommit(nxtM, { keepFocus: true });
                                 return;
                             }
                         }
@@ -2221,7 +2245,7 @@
                     return;
                 } // [EN] Enter = następne pole macierzy albo oblicz
                 if (e.key === '=') { e.preventDefault(); _insertCalcExprText('='); return; } // [EN] „100%=20" — literal =, nie 100%→1
-                if (e.key === 'Escape') { handleCalcAction('AC'); }
+                if (e.key === 'Escape' && !_escHadLayer) { handleCalcAction('AC'); }
                 if (ac) ac.onKeydown(e);
             });
 
@@ -2264,17 +2288,9 @@
                     _calcLastTap = { ts: now, x: e.clientX, y: e.clientY, ptr: ptr };
                     var isSlot = !!(pick && pick.s !== pick.e);
                     _calcTapText = !!(STATE.settings && STATE.settings.calcTextWhileEditing && !isSlot);
-                    _calcExitPos = pick && pick.exit && !_calcTapText ? pick.s : -1;
                     // [EN] w trybie Liczby po wcześniejszej lupce przywróć inputmode="text" przy zwykłym stuknięciu
                     if (_fkPage !== 'wzory' && calcExpr.getAttribute('inputmode') === 'none') calcExpr.setAttribute('inputmode', 'text');
-                    if (pick && pick.slotId != null && _ftState && _ftExact && window.MATM0_FTREE) {
-                        _ftState = window.MATM0_FTREE.setCursor(_ftState, { slotId: pick.slotId, index: pick.index });
-                        _ftVarSel = false;
-                    }
-                    calcExpr.focus();
-                    try { if (pick) calcExpr.setSelectionRange(pick.s, pick.e); else calcExpr.setSelectionRange(n, n); } catch (err) {}
-                    _kbSyncSel();
-                    if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+                    _calcGoToStop(pick || { s: n, e: n });
                 });
                 // [EN] v1.07.16/20: przytrzymanie (~0,28 s) i przesuwanie kursora 1:1 z lupką nad palcem (styl Photomath)
                 _exprWrap.addEventListener('contextmenu', function(e) {
@@ -2324,7 +2340,7 @@
                     _calcDragMove(d);
                 });
                 ['pointerup', 'pointercancel'].forEach(function(ev) {
-                    window.addEventListener(ev, function(e) {
+                    window.addEventListener(ev, function(/** @type {PointerEvent} */ e) {
                         var d = _calcDrag;
                         if (!d || (e.pointerId != null && e.pointerId !== d.id)) return;
                         _calcDragEnd(true);
@@ -2455,7 +2471,7 @@
             });
             pop.addEventListener('mousedown', function(ev) { ev.preventDefault(); });
             pop.addEventListener('click', function(ev) {
-                var o = ev.target.closest('.calc-abc-opt');
+                var o = (/** @type {Element} */ (ev.target)).closest('.calc-abc-opt');
                 if (!o) return;
                 _fkClosePop();
                 _fkDo({ label: o.textContent, ins: o.textContent, fresh: true });
@@ -2534,23 +2550,7 @@
             if (id === 'ac') { handleCalcAction('AC'); _kbSetSel(0, 0); return; }
             if (id === 'right' && _calcChemPlus(_kbReadSel(), keepFocus)) return;
             if (id === 'up' || id === 'down') {
-                var ftU = _ftActive(true);
-                if (ftU && window.MATM0_FTREE && !window.MATM0_FTREE.isTreeEmpty(ftU.tree)) {
-                    var ftU2 = id === 'up' ? window.MATM0_FTREE.moveUp(ftU) : window.MATM0_FTREE.moveDown(ftU);
-                    if (ftU2 !== ftU) _ftCommit(ftU2, { keepFocus: keepFocus });
-                    return;
-                }
-                var vsel = _kbReadSel(), vdir = id === 'down' ? 1 : -1;
-                var vmodel = _calcDrawnEdit() ? _calcModelFor(calcExpr.value) : null;
-                var vmv = vmodel && window.MATM0_FMODEL && typeof window.MATM0_FMODEL.stepVertical === 'function'
-                    ? window.MATM0_FMODEL.stepVertical(vmodel, vsel.start, vsel.end, _calcExitPos === vsel.start && vsel.start === vsel.end, vdir)
-                    : null;
-                if (vmv) {
-                    _calcExitPos = vmv.exit ? vmv.selStart : -1;
-                    _fkApplySel(vmv.selStart, vmv.selEnd, keepFocus);
-                    _fkRefreshFormulaSlot();
-                    _syncCalcDrawn();
-                }
+                _calcVertical(id === 'down', { keepFocus: keepFocus });
                 return;
             }
             if (id === 'left' || id === 'right') {
@@ -2594,10 +2594,13 @@
                 }
                 if (!FK) { if (id === 'bksp') handleCalcAction('⌫'); return; }
                 var curSel = _kbReadSel();
-                var res = id === 'row' ? FK.newRow(calcExpr.value, curSel.start, curSel.end) // [EN] ↵: nowy wiersz klamry / kolejne pole listy
-                    : _calcUnitBksp(calcExpr.value, curSel.start, curSel.end) || FK.smartBackspace(calcExpr.value, curSel.start, curSel.end);
+                var editBR = function(v) {
+                    return id === 'row' ? FK.newRow(v, curSel.start, curSel.end) // [EN] ↵: nowy wiersz klamry / kolejne pole listy
+                        : _calcUnitBksp(v, curSel.start, curSel.end) || FK.smartBackspace(v, curSel.start, curSel.end);
+                };
+                var res = editBR(calcExpr.value);
                 var valChanged = calcExpr.value !== res.value;
-                if (valChanged) _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true });
+                if (valChanged) _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true, carry: _carryFollow(editBR) });
                 _fkApplySel(res.selStart, res.selEnd, keepFocus);
                 if (!valChanged) { _fkRefreshFormulaSlot(); _syncCalcDrawn(); }
                 liveEval();
@@ -2790,6 +2793,12 @@
                 var subFrag = document.createDocumentFragment();
                 subFrag.append(_fkInline(sub[1]), s);
                 if (sub[3]) subFrag.append(document.createTextNode('='));
+                if (sub[2].indexOf('\u25A1') < 0) { // [EN] etykieta klawisza jest flexem, a w nim vertical-align nie działa: „n” stało na linii litery
+                    var subLine = document.createElement('span');
+                    subLine.appendChild(subFrag);
+                    el.replaceChildren(subLine);
+                    return;
+                }
                 el.replaceChildren(subFrag);
                 return;
             }
@@ -3086,8 +3095,22 @@
             frag.append(utilBar, tabBar, viewport);
             return frag;
         }
+        // [EN] zaznaczony fragment (nie puste □ ani zmienna w lim): klawisz go zastępuje, jak przy pisaniu, a drzewo zna tylko kursor
+        function _fkOverRange(sel) {
+            return sel.start !== sel.end && !_ftVarSel && !(sel.end === sel.start + 1 && calcExpr.value.charAt(sel.start) === window.MATM0_FKEYS.SLOT);
+        }
+        // [EN] Wynik w postaci dokładnej (2√3, 23/20) to jedna liczba, a potęga wzięłaby z niego tylko koniec (2√3² = 6) — zaraz po „=” obejmuje całość
+        function _wrapExactForPow() {
+            var v = calcExpr.value, sel = _calcReadCurSel();
+            if (!STATE.calc.justEvaluated || !_equalsStepsKept || _equalsStepsKept.field !== v || sel.s !== v.length || sel.e !== v.length) return false;
+            if (!/[√∛∜/+\-−·×]/.test(v.slice(1)) || /^\([^()]*\)$/.test(v)) return false;
+            setCalcExpression('(' + v + ')', { focus: document.activeElement === calcExpr });
+            _kbSetSel(v.length + 2, v.length + 2);
+            return true;
+        }
         function _fkDo(k, opts) {
             if (!k || !calcExpr) return;
+            if (k.ins === '^' || /^pow/.test(k.smart || '')) _wrapExactForPow();
             if (k.util) { _fkRunUtil(k.util, opts); return; }
             var keepFocus = !!(opts && opts.keepFocus);
             var fromTab = _fkTab;
@@ -3102,20 +3125,18 @@
                 if ((k.act >= '0' && k.act <= '9') || k.act === '.') _beginFreshCalcAfterEquals();
                 else STATE.calc.justEvaluated = false;
                 var selA = _kbReadSel();
-                if (k.act >= '0' && k.act <= '9' && _calcWouldExceedDigitLimit(calcExpr.value, selA.start, selA.end, k.act)) {
-                    var nextLim = calcExpr.value.slice(0, selA.start) + k.act + calcExpr.value.slice(selA.end);
-                    _calcLimitNotice(nextLim, nextLim.length > CALC_MAX_EXPR_CHARS ? 'chars' : 'digits');
-                    return;
-                }
-                var ftA = FT ? _ftActive(true) : null;
+                var overA = _calcExceededLimit(calcExpr.value, selA.start, selA.end, k.act);
+                if (overA) { _calcLimitNotice(overA); return; }
+                var ftA = FT && !_fkOverRange(selA) ? _ftActive(true) : null;
                 if (ftA) {
                     var baseA = _ftVarSel ? FT.backspace(ftA) : ftA;
                     _ftCommit(FT.insertChar(baseA, k.act), { keepFocus: keepFocus });
                     return;
                 }
                 var insA = _calcExitPrefix(k.act) + k.act;
-                var resA = FK.insertTemplate(calcExpr.value, selA.start, selA.end, { label: k.label, ins: insA });
-                _calcCommitValue(resA.value, resA.selStart, resA.selEnd, { skipSel: true });
+                var editA = function(v) { return FK.insertTemplate(v, selA.start, selA.end, { label: k.label, ins: insA }); };
+                var resA = editA(calcExpr.value);
+                _calcCommitValue(resA.value, resA.selStart, resA.selEnd, { skipSel: true, carry: _carryFollow(editA) });
                 _fkApplySel(resA.selStart, resA.selEnd, keepFocus);
                 liveEval();
                 return;
@@ -3123,7 +3144,7 @@
             if (k.fresh) _beginFreshCalcAfterEquals(); else STATE.calc.justEvaluated = false;
             var sel = _kbReadSel();
             _calcExitPos = -1;
-            var ftK = FT ? _ftActive(true) : null;
+            var ftK = FT && !_fkOverRange(sel) ? _ftActive(true) : null;
             if (ftK) {
                 var baseK = _ftVarSel ? FT.backspace(ftK) : ftK;
                 var nextK = null;
@@ -3146,8 +3167,9 @@
                     return;
                 }
             }
-            var res = FK.insertTemplate(calcExpr.value, sel.start, sel.end, k);
-            _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true });
+            var editK = function(v) { return FK.insertTemplate(v, sel.start, sel.end, k); };
+            var res = editK(calcExpr.value);
+            _calcCommitValue(res.value, res.selStart, res.selEnd, { skipSel: true, carry: _carryFollow(editK) });
             _fkApplySel(res.selStart, res.selEnd, keepFocus, !!k.focus);
             _ftSyncFromField({ syncCursor: true, sel: { start: res.selStart, end: res.selEnd } });
             liveEval();
@@ -3230,10 +3252,6 @@
             var opt = el && el.closest ? el.closest('.calc-alt-opt') : null;
             _fkSetHot(h, opt && _fkPop.contains(opt) ? opt : null);
         }
-        function _fkResolvePopChoice(key, altAttr) {
-            if (altAttr === 'primary') return key;
-            return key.alts && key.alts[+altAttr];
-        }
         function _fkPointerUp(e) {
             var h = _fkHold;
             if (!h) return;
@@ -3247,7 +3265,7 @@
                 return;
             }
             if (h.timer) { clearTimeout(h.timer); _fkHold = null; _fkDo(h.key); return; } // krótkie stuknięcie = główny znak
-            if (h.hot) { var choice = _fkResolvePopChoice(h.key, h.hot.dataset.alt); _fkClosePop(); _fkDo(choice); return; } // przesunięcie na wariant
+            if (h.hot) { var choice = h.key.alts[+h.hot.dataset.alt]; _fkClosePop(); _fkDo(choice); return; } // przesunięcie na wariant
             var el = e && document.elementFromPoint(e.clientX, e.clientY);
             // [EN] pomysł Mateusza 2026-11-29: „=” przytrzymane i puszczone na klawiszu (bez przesunięcia na znak „=”) — kroki od razu
             if (h.key.steps && el && h.btn.contains(el)) { // [EN] każdy „=” (także EQ_PLAIN na kartach f(x), sin, lim — audyt #63)
@@ -3263,7 +3281,7 @@
             _fkClosePop();
             if (releasedOnKey && !_fkSlideTipShown) {
                 _fkSlideTipShown = true;
-                showToast('Przesuń palec na wariant i puść');
+                showToast('Przesuń palec na wariant i puść', 'is-key-tip');
             }
         }
         function _fkPointerCancel(e) {
@@ -3277,17 +3295,7 @@
             pop.className = 'calc-alt-pop';
             pop.setAttribute('role', 'group');
             pop.setAttribute('aria-label', 'Warianty klawisza ' + (h.key.aria || h.key.label));
-            // Główny znak na pierwszej pozycji (jak akcenty iOS) — poza „=”, gdzie samo puszczenie otwiera Kroki
-            if (!h.key.steps) {
-                var pBtn = document.createElement('button');
-                pBtn.type = 'button';
-                pBtn.className = 'calc-alt-opt calc-alt-opt--primary no-haptic';
-                pBtn.dataset.alt = 'primary';
-                if (h.key.icon) pBtn.appendChild(_fkMakeSvg(h.key.icon)); // [EN] ← → w dymku tą samą ikoną co na klawiszu
-                else _fkSetLabel(pBtn, h.key.label);
-                if (h.key.aria) pBtn.setAttribute('aria-label', h.key.aria);
-                pop.appendChild(pBtn);
-            }
+            // [EN] decyzja Mateusza 2027-01-01: bez powtórki głównego znaku, bo stuknięcie i tak go wstawia, a puszczenie poza wariantami anuluje
             h.key.alts.forEach(function(a, i) {
                 var o = document.createElement('button');
                 o.type = 'button';
@@ -3300,23 +3308,26 @@
             });
             pop.addEventListener('mousedown', function(e) { e.preventDefault(); });
             pop.addEventListener('click', function(e) {
-                var o = e.target.closest('.calc-alt-opt');
+                var o = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('.calc-alt-opt'));
                 if (!o || !_fkHold) return;
-                var choice = _fkResolvePopChoice(_fkHold.key, o.dataset.alt);
+                var choice = _fkHold.key.alts[Number(o.dataset.alt)];
                 _fkClosePop();
                 _fkDo(choice);
             });
             document.body.appendChild(pop);
             _fkBalancePop(pop);
-            _fkPop = pop;
+            _fkPlacePop(pop, h.btn);
             if (h.inScroll && !_fkDocMoveBound) {
                 _fkDocMoveBound = true;
                 document.addEventListener('pointermove', _fkPointerMove);
             }
-            var r = h.btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+        }
+        function _fkPlacePop(pop, btn, below) { // [EN] below — dół tego, pod czym dymek ma stanąć
+            _fkPop = pop;
+            var r = btn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
             var left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), window.innerWidth - pw - 8);
-            var above = r.top - ph - 8 >= 8;
-            var top = above ? r.top - ph - 8 : r.bottom + 8; // nad klawiszem, a gdy brak miejsca — pod
+            var above = !below && r.top - ph - 8 >= 8;
+            var top = above ? r.top - ph - 8 : below ? Math.max(8, Math.min(below + 10, window.innerHeight - ph - 8)) : r.bottom + 8; // nad klawiszem, a gdy brak miejsca — pod
             var originX = Math.max(12, Math.min(pw - 12, Math.round(r.left + r.width / 2 - left)));
             pop.style.left = Math.round(left) + 'px';
             pop.style.top = Math.round(top) + 'px';
@@ -3355,10 +3366,11 @@
                 document.removeEventListener('pointermove', _fkPointerMove);
             }
             if (_fkPop) { _fkPop.remove(); _fkPop = null; }
+            calcDoubtBtn.setAttribute('aria-expanded', 'false');
             if (!keepHold && _fkHold) { if (_fkHold.timer) clearTimeout(_fkHold.timer); _fkHold = null; }
         }
         document.addEventListener('pointerdown', function(e) { // [EN] stuknięcie poza dymkiem i klawiszem zamyka dymek
-            if (_fkPop && !_fkPop.contains(e.target) && !(_fkHold && _fkHold.btn.contains(e.target))) _fkClosePop();
+            if (_fkPop && !_fkPop.contains(/** @type {Node} */ (e.target)) && !(_fkHold && _fkHold.btn.contains(/** @type {Node} */ (e.target))) && !calcDoubtBtn.contains(/** @type {Node} */ (e.target))) _fkClosePop();
         }, true);
         document.addEventListener('pointerup', function(e) {
             if (!_fkHold) return;
@@ -3372,7 +3384,7 @@
         document.addEventListener('keydown', function(e) { if (e.key === 'Escape' && _fkPop) _fkClosePop(); });
         function _syncCalcKeysToggles(animate) {
             var on = _fkPage !== 'calc', label = on ? 'Liczby' : 'Wzory';
-            document.querySelectorAll('.calc-keys-toggle').forEach(function(b) {
+            document.querySelectorAll('.calc-keys-toggle').forEach(function(/** @type {HTMLElement} */ b) {
                 var lab = b.querySelector('.calc-keys-toggle-label') || b;
                 if (lab.textContent !== label) {
                     lab.textContent = label;
@@ -3380,6 +3392,8 @@
                     //      z CSS, napis tylko przygasa jak klawiatura obok — sama opacity, więc na GPU także w Chromium
                     if (animate && !_isReducedMotion() && typeof lab.animate === 'function') lab.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: _NF_EASE });
                 }
+                var use = b.querySelector('use');
+                if (use) use.setAttribute('href', on ? '#i-keypad' : '#i-formula');
                 b.setAttribute('aria-pressed', on ? 'true' : 'false');
                 b.title = on ? 'Wróć do prostego kalkulatora 4×5' : 'Klawiatura matematyczna: ułamki, pierwiastki, trygonometria, granice';
             });
@@ -3392,7 +3406,7 @@
             if (calcGrid && !_isReducedMotion() && typeof calcGrid.animate === 'function') calcGrid.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: _NF_EASE });
             if (STATE.settings.calcKeys === 'wzory' && !STATE.settings.calcKeysTip) {
                 STATE.settings.calcKeysTip = true;
-                showToast('Przytrzymaj klawisz z kropką lub znaczkiem — warianty.');
+                showToast('Przytrzymaj klawisz z kropką lub znaczkiem — warianty.', 'is-key-tip');
             }
             saveSettings();
         }
@@ -3409,7 +3423,7 @@
         // Temperatura jest skalą afiniczną (offset) → osobna obsługa niżej.
         // Tablice danych przeniesione do js/data-tables.js (clean look) — czytamy z namespace.
         var CALC_UNIT_CATEGORIES = (window.MATM0_DATA || {}).UNIT_CATEGORIES || {};
-        var _PARSER = (typeof window !== 'undefined' && window.MATM0_PARSER) || {}; // [EN] single parser handle for units + currency + time
+        var _PARSER = /** @type {import('./js/smart-parser').Matm0Parser} */ ((typeof window !== 'undefined' && window.MATM0_PARSER) || {}); // [EN] single parser handle for units + currency + time
         var _NUMERIC = (typeof window !== 'undefined' && window.MATM0_NUMERIC) || {}; // [EN] faza 3 — BigInt + compileExpression
         function groupBigIntStr(str) { return _NUMERIC.groupBigIntStr(str); }
         function compileGraphExpression(raw) { return _NUMERIC.compileGraphExpression(raw); }
@@ -3676,16 +3690,10 @@
             loadFxRates();
         }
 
-        // ── Limity wpisywania (jak zaawansowane kalkulatory: Samsung ~15, tu więcej dzięki BigInt) ──
-        var CALC_MAX_DIGITS_BIGINT = 30; // [EN] +, −, ×, () — dokładna ścieżka BigInt
-        var CALC_MAX_DIGITS_FLOAT = 15;  // [EN] float / jednostki — sensowna precyzja JS
-        var CALC_MAX_EXPR_CHARS = 240;   // [EN] całe wyrażenie (wklejka, historia)
-        function _calcExprBigEligible(val) {
-            return /^[\s0-9+\-*()×−]+$/.test(val) && /\d/.test(val);
-        }
-        function _calcMaxDigitsPerRun(val) {
-            return _calcExprBigEligible(val) ? CALC_MAX_DIGITS_BIGINT : CALC_MAX_DIGITS_FLOAT;
-        }
+        // ── Limity wpisywania ── chronią szybkość (parser i rysunek wzoru przy każdym znaku), nie dokładność: długie liczby liczy
+        // MATM0_NUMERIC.tryExactCalc, a czego nie policzy dokładnie, dostaje „≈”. Pole nigdy nie obcina tego, co już w nim stoi.
+        var CALC_MAX_DIGITS = 30;        // [EN] jedna liczba z klawiszy
+        var CALC_MAX_EXPR_CHARS = 240;   // [EN] całe wyrażenie
         function _calcDigitRunBounds(val, idx) {
             var start = Math.max(0, Math.min(idx, val.length - 1));
             if (!val.length || !/\d/.test(val.charAt(start))) {
@@ -3700,36 +3708,36 @@
             while (end < val.length && /\d/.test(val.charAt(end))) end++;
             return { start: start, end: end, len: end - start };
         }
-        function clampCalcExprInput(val) {
-            if (!val) return val;
-            var maxD = _calcMaxDigitsPerRun(val);
-            var re = new RegExp('\\d{' + (maxD + 1) + ',}', 'g');
-            var out = val.replace(re, function(run) { return run.slice(0, maxD); });
-            if (out.length > CALC_MAX_EXPR_CHARS) out = out.slice(0, CALC_MAX_EXPR_CHARS);
-            return out;
-        }
-        // K18 — obcięcie nie może być ciche: wklejka „traciła” cyfry bez słowa, a cyfra z padu
-        // po prostu nie wchodziła. Dymek mówi dlaczego; najwyżej raz na 3 s, żeby
+        // K18 — odmowa nie może być cicha: dymek mówi dlaczego; najwyżej raz na 3 s, żeby
         // przytrzymane „9” nie zasypało ekranu komunikatami.
         var _calcLimitNoticeAt = 0;
-        function _calcLimitNotice(val, kind) {
+        function _calcLimitNotice(kind) {
             var now = Date.now();
             if (now - _calcLimitNoticeAt < 3000) return;
             _calcLimitNoticeAt = now;
-            if (kind === 'chars') showToast('Działanie skrócone do ' + CALC_MAX_EXPR_CHARS + ' znaków', '');
-            else showToast('Liczba może mieć najwyżej ' + _calcMaxDigitsPerRun(val) + ' cyfr — dalej tracimy dokładność', '');
+            if (kind === 'chars') showToast('Za długie: najwyżej ' + CALC_MAX_EXPR_CHARS + ' znaków', '');
+            else showToast('Liczba może mieć najwyżej ' + CALC_MAX_DIGITS + ' cyfr', '');
         }
-        function _calcClampReason(val) {
-            if (!val) return null;
-            if (new RegExp('\\d{' + (_calcMaxDigitsPerRun(val) + 1) + ',}').test(val)) return 'digits';
-            return val.length > CALC_MAX_EXPR_CHARS ? 'chars' : null;
-        }
-        function _calcWouldExceedDigitLimit(val, start, end, ch) {
-            if (!/^\d$/.test(ch)) return false;
+        function _calcExceededLimit(val, start, end, ch) { // 'chars' | 'digits' | null — cyfra z klawisza, która się nie mieści
+            if (!/^\d$/.test(ch)) return null;
             var next = val.slice(0, start) + ch + val.slice(end);
-            if (next.length > CALC_MAX_EXPR_CHARS) return true;
-            var run = _calcDigitRunBounds(next, start + ch.length - 1);
-            return run.len > _calcMaxDigitsPerRun(next);
+            if (next.length > CALC_MAX_EXPR_CHARS) return 'chars';
+            return _calcDigitRunBounds(next, start + ch.length - 1).len > CALC_MAX_DIGITS ? 'digits' : null;
+        }
+        // [EN] Zmiana ponad limit (wklejka, klawisz w środku) cofa się w całości — obcięcie końcówki po cichu dawało inną liczbę.
+        var _calcLastFitting = '', _calcLastFitCarry = null;
+        function _calcRejectTooLong() {
+            var v = calcExpr.value;
+            if (v.length <= CALC_MAX_EXPR_CHARS) { _calcLastFitting = v; _calcLastFitCarry = _carryNow(); return; }
+            _calcLimitNotice('chars');
+            var back = _calcLastFitting, pos = Math.min(calcExpr.selectionStart == null ? back.length : calcExpr.selectionStart, back.length);
+            if (calcExpr.selectionStart >= v.length) pos = back.length;
+            calcExpr.value = back;
+            _calcCarry = _calcLastFitCarry;
+            if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(pos, pos); } catch (e) { /* pole bez zaznaczenia */ } }
+            if (_calcUndo.length && _calcUndo[_calcUndo.length - 1].v === back) _calcUndo.pop(); // odrzucona zmiana nie zajmuje kroku ⌘Z
+            _calcUndoSync({ replaceTop: true });
+            _kbSyncSel();
         }
 
         // ── Kanoniczny WYNIK silnika (pkt 1: spójność modelu wartości) ──
@@ -3749,6 +3757,8 @@
                 error: o.error == null ? null : o.error,
                 kind: o.kind || null,
                 exact: o.exact !== false,
+                sure: !!o._exactKnown, // [EN] policzone na ułamkach z dokładnych liczb, bez błędu floata
+                ratio: o.ratio || null, // [EN] dokładny ułamek „1÷30”, gdy na ekranie nie widać całej liczby
                 exactText: o.exactText != null ? o.exactText : null,  // dokładna wartość „z czego" zaokrąglono (≈)
                 preciseValue: o.preciseValue != null ? o.preciseValue : null, // [EN] przed zaokr. waluty do groszy — hint ≈
                 pendingFx: !!o.pendingFx,
@@ -3769,6 +3779,7 @@
             extra = extra || {};
             return {
                 firstUnitWins: !!extra.firstUnitWins,
+                notepad: !!extra.notepad,
                 keepWorkCurrency: !!extra.keepWorkCurrency,
                 fxRates: (STATE.fx && STATE.fx.rates) || {},
                 fxReady: _fxReady(),
@@ -3776,6 +3787,7 @@
                 currencyCompactSymbols: !(STATE.settings && STATE.settings.currencyCompactSymbols === false),
                 constants: STATE.constants,
                 lastAnswer: STATE.calc.ans,
+                lastAnswerRatio: STATE.calc.ansOf && STATE.calc.ansOf.ans === STATE.calc.ans ? STATE.calc.ansOf.ratio : undefined,
                 evalConstNumeric: _evalConstNumeric,
                 unitDefs: extra.unitDefs || CALC_UNITS,
                 unitExact: extra.unitExact || CALC_UNITS_EXACT,
@@ -3783,6 +3795,7 @@
                 unitNamesRe: extra.unitNamesRe != null ? extra.unitNamesRe : _UNIT_NAMES_RE,
                 defaultUnits: (STATE.settings && STATE.settings.defaultUnits) || {},
                 readbackUnit: extra.readbackUnit || null,
+                literals: extra.literals || null,
                 debug: !!extra.debug,
             };
         }
@@ -3796,8 +3809,18 @@
             }
         }
         var _CALC_PLAIN_NUM_RE = /^[+\-−]?(?:\d{1,15}|\d{0,9}[.,]\d{1,6})$/;
+        function _callsSavedFunction(src) {
+            return src.indexOf('(') >= 0 && (STATE.constants || []).some(function (c) {
+                return c && c.name && new RegExp('(^|[^\\p{L}_])' + c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\(', 'iu').test(src) && _isFuncConst(c);
+            });
+        }
         function evalCalcExpression(raw, opts) {
             opts = opts || {};
+            var longRes = _PARSER.evaluateLong(raw, opts); // [EN] setki cyfr ze zmiennej notatnika — przed wzorcami kroków i parsera
+            if (longRes) {
+                if (!opts.preview) _syncCalcStateFromResult(longRes);
+                return makeVal(longRes);
+            }
             // [EN] puste □ w funkcjach z listą (mediana(2; 4; □)) to „nie wpisałem więcej” — wspólne wejście kroków i parsera (audyt #66)
             var original = _PARSER.dropEmptyListSlots(String(raw || '').trim());
             var isPlainNum = original && _CALC_PLAIN_NUM_RE.test(original);
@@ -3808,7 +3831,9 @@
             if (!r) return makeVal({});
             // [EN] gołe „2x + 3 = 7” — tylko gdy parser nic z tego nie zrobił
             if (stepsApi && r.value == null && r.text == null && !r.pendingFx) {
-                var bareSteps = stepsApi.runBare(original);
+                // [EN] f zapisana w Moich Stałych: „f(2) = 5” to nie f·2 = 5; gdy wywołania nie umiemy policzyć (f(1/2)), lepiej brak wyniku niż zły
+                var bareSrc = _PARSER.resolveFunctionConstants(original, _parserEvaluateOpts(opts));
+                var bareSteps = _callsSavedFunction(bareSrc) ? null : stepsApi.runBare(bareSrc);
                 if (bareSteps) return makeVal(bareSteps);
             }
             // [PL] Zapytania online na żądanie (pogoda, dojazd, akcje/krypto) — tylko gdy offline parser nic nie zwrócił.
@@ -3856,6 +3881,53 @@
             if (res.unit) str += '\u202f' + inflectDisplayUnit(res.value, res.unit);
             return str.replace(/\n/g, ' ').trim();
         }
+        // [EN] wynik ≥ 10^15, w którym nie wszystkie cyfry są prawdziwe (float albo ułamek bez końca)
+        function _isRoundedBig(res) {
+            return !!res && res.exact === false && (res.big || Math.abs(res.value) >= 1e15);
+        }
+        // [EN] Pole po „=”. Wynik, który się w nim nie mieści albo jest tylko przybliżony, nie może tam trafić jako cyfry — dalsze
+        //      liczenie szłoby na innej liczbie. Zostaje wtedy samo działanie, w nawiasie, żeby „÷2” objęło całość: 2+2^1000 → (2+2^1000).
+        function _calcFieldAfterEquals(expr, res, txt, carry) { // [EN] carry — z historii; bez niego zapis z pola
+            if (txt && txt.length <= CALC_MAX_EXPR_CHARS && !_isRoundedBig(res)) return txt;
+            var e = expr.trim(), w = '(' + e + ')';
+            if (/^(?:\d+!?|\([^()]*\))$/.test(e) || w.length > CALC_MAX_EXPR_CHARS) return e;
+            var back = _evalWithCarry(_carryKept(carry || _calcCarry, expr, w), w, { preview: true });
+            if (formatCalcResult(back) === formatCalcResult(res)) return w;
+            return res.big && txt && txt.length <= CALC_MAX_EXPR_CHARS ? txt : e; // [EN] działanie, które w nawiasie znaczy co innego („(…)+5%”): lepszy wynik do 6 miejsc
+        }
+        // [EN] zapis, gdy po „=” w polu zostało samo działanie, najwyżej w nawiasie; inny tekst (wynik) → null
+        function _carryKept(c, expr, field) {
+            var e = expr.trim(), by = field === e ? 0 : field === '(' + e + ')' ? 1 : -1;
+            return c && c.field === expr && by >= 0 ? _CARRY.place(c, field, c.at + by - expr.indexOf(e)) : null;
+        }
+        // ── Pełna wartość pod wynikiem w polu (js/result-carry.js) ──
+        var _CARRY = window.MATM0_CARRY, _calcCarry = null; // [EN] _calcCarry.field = tekst pola, dla którego zapis jest ważny
+        function _carryNow() { return _calcCarry && calcExpr && _calcCarry.field === calcExpr.value ? _calcCarry : null; }
+        function _carryFollow(edit) { return _CARRY.follow(_carryNow(), function(v) { return (edit(v) || { value: '' }).value; }); } // [EN] edit(tekst) → { value }, jak w MATM0_FKEYS
+        function _carryTree(prev, nextTree) { // [EN] edycja drzewa: wynik poznajemy po jego ostatniej cyfrze
+            var c = prev && _carryNow(), last = c ? c.at + c.len - 1 : 0;
+            return c ? _CARRY.place(c, window.MATM0_FTREE.toExpr(nextTree), window.MATM0_FTREE.trackPos(prev.tree, nextTree, last) - c.len + 1) : null;
+        }
+        // [EN] opts dla _calcCommitValue: dopisek obok wyniku. Tekst w miejsce zaznaczonych cyfr wyniku to już nowa liczba, nawet z tych samych cyfr
+        function _carryEdit(s, en) {
+            var c = _carryNow();
+            return { edit: !(c && s !== en && s < c.at + c.len && en > c.at) };
+        }
+        function _carryOf(text, res) { return res.kind === 'money' ? null : _CARRY.make(text, res.value, res.ratio, res.exact); } // [EN] kwota jest zaokrąglona do groszy
+        function _setAns(ans, ratio) { STATE.calc.ans = ans; STATE.calc.ansOf = { ans: ans, ratio: ratio }; } // [EN] ratio jak lastAnswerRatio w silniku
+        function _ansRatio(res) { return res.ratio || (res.sure ? '' : null); }
+        // [EN] Działanie z pola, w którym wynik po „=” liczy się w całości. Zadania z krokami liczą to, co widać — kroki pokazują te same cyfry.
+        function _evalCalcField(expr, opts) { return _evalWithCarry(_calcCarry, expr, opts); }
+        function _evalWithCarry(carry, expr, opts) {
+            var run = function(near) {
+                var o = _CARRY.open(carry, expr, near);
+                return o && evalCalcExpression(o.text, Object.assign({}, opts, { literals: o.literals }, near ? { preview: true } : null));
+            };
+            var res = run(false);
+            if (!res || res.kind === 'steps' || (res.value === null && res.text == null)) return evalCalcExpression(expr, opts);
+            return res.sure || res.kind === 'money' || (res.text != null && !res.big) ? res : _CARRY.settle(res, run(true)); // [EN] kwota jest zaokrąglona do groszy
+        }
+        function _histResultText(res) { return (_isRoundedBig(res) ? '≈ ' : '') + formatCalcResult(res); }
         function _formatFxHintValue(v, unit) { // [EN] 6 miejsc — precyzja kursu, bez szumu float i bez groszy z ekranu
             if (!isFinite(v)) return null;
             var cleaned = parseFloat(Number(v).toPrecision(12));
@@ -3888,7 +3960,7 @@
                 var bt = res.text || res.bigStr || '';
                 var exB = String(expr || '').trim();
                 return {
-                    plain: res.bigStr || bt,
+                    plain: res.bigStr ? res.bigStr.replace('.', ',') : bt,
                     withUnit: bt,
                     expression: exB ? (exB + ' = ' + bt) : ('= ' + bt),
                 };
@@ -3909,7 +3981,7 @@
         function _calcCopyFormatsNow() { // [EN] live or cached formats for result row gestures
             if (_lastCopyFormats) return _lastCopyFormats;
             if (!calcExpr) return null;
-            return buildCopyFormats(evalCalcExpression(calcExpr.value), calcExpr.value);
+            return buildCopyFormats(_evalCalcField(calcExpr.value), calcExpr.value);
         }
         function _hideCalcCopyMenu() {
             if (_calcCopyMenu) _calcCopyMenu.hidden = true;
@@ -4048,7 +4120,7 @@
         // Wyliczanie rodzajów było powtórzone w 3 miejscach i przy dodaniu 'unknown'
         // jedno z nich zostało nieuzupełnione — stąd ten helper.
         function _isEmptySuggestBubble(k) {
-            return k === 'fuzzy' || k === 'intent' || k === 'unknown';
+            return k === 'fuzzy' || k === 'intent' || k === 'graph' || k === 'unknown';
         }
         var _assistLayoutRaf = 0;
 
@@ -4123,12 +4195,145 @@
             }
             return Math.max(1, lines);
         }
-        function _placeInlineHint() {
-            if (!calcLiveHint || calcLiveHint.hidden || !calcLiveHint.classList.contains('is-inline') || !calcExpr || !calcResult) return;
-            var disp = calcLiveHint.closest('.calc-display'), wrap = calcExpr.parentElement, row = calcResult.closest('.calc-result-row');
-            if (!disp || !wrap || !row) return;
-            calcLiveHint.classList.remove('is-noroom', 'is-beside');
-            var d = disp.getBoundingClientRect(), w = wrap.getBoundingClientRect(), r = row.getBoundingClientRect();
+        function _placeInlineHint() { _placeHintChips(); _placePrevLine(); }
+
+        // ── Niepewny odczyt ze skanera: znaczek „?” przy wyniku ──
+        // [EN] Jedyny stan niepewności: { read, scan }, czyli odczyt i powód. Znaczek widać, gdy odczyt stoi w polu (MATM0_CARRY.stands), więc edycje
+        //      niczego nie pilnują. opts.doubt podaje tylko ten, kto wstawia nowe działanie albo wynik; Cofnij oddaje odczyt razem z tekstem.
+        //      scan = { why, ok, photo } z js/scanner.js — wspólny dla działania i jego wyniku, więc „Jest dobrze” (ok) gasi oba naraz.
+        var calcDoubtBtn = document.getElementById('calcDoubt'), calcDoubtSr = document.getElementById('calcDoubtSr'), _calcDoubt = null;
+        function _doubtNow() { return _calcDoubt && !_calcDoubt.scan.ok && _CARRY.stands(_calcDoubt.read, calcExpr.value) ? _calcDoubt : null; }
+        function _syncDoubt() {
+            if (!calcExpr.value) _calcDoubt = null;
+            var d = _doubtNow(), say = d ? 'Niepewny odczyt. ' + d.scan.why : '';
+            if (calcDoubtBtn.hidden === !!d) calcDoubtBtn.hidden = !d;
+            if (calcDoubtSr.textContent !== say) calcDoubtSr.textContent = say;
+            if (_fkPop && _fkPop._doubt && (!d || _fkPop._doubt !== calcExpr.value)) _fkClosePop();
+        }
+        function _openDoubtPop(byKey) {
+            var d = _doubtNow();
+            if (!d) return;
+            _fkClosePop();
+            var pop = /** @type {HTMLDivElement & {_doubt?: string}} */ (document.createElement('div')), name = document.createElement('strong'), why = document.createElement('p'), foot = document.createElement('div');
+            pop.className = 'calc-alt-pop calc-doubt-pop';
+            pop.setAttribute('role', 'dialog');
+            pop.setAttribute('aria-label', 'Niepewny odczyt');
+            pop._doubt = calcExpr.value;
+            name.textContent = 'Niepewny odczyt';
+            why.textContent = d.scan.why;
+            var add = function(label, cls, run) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'calc-alt-opt no-haptic' + cls;
+                b.textContent = label;
+                b.addEventListener('click', function() { _fkClosePop(); run(); });
+                foot.appendChild(b);
+            };
+            if (!d.scan.photo) d.scan.onPhoto = function() { if (_fkPop === pop) _openDoubtPop(pop.contains(document.activeElement)); }; // [EN] zdjęcie z „Zrób” zapisuje się chwilę po odczycie
+            if (d.scan.photo) add('Pokaż zdjęcie', '', function() {
+                window.loadScanner().then(function() { window.MATM0_SCANNER.open({ opener: calcDoubtBtn, photo: d.scan.photo }); }, function() { showToast('Nie udało się wczytać skanera. Sprawdź połączenie.', 'error'); });
+            });
+            add('Jest dobrze', ' calc-alt-opt--primary', function() {
+                d.scan.ok = true;
+                _syncDoubt();
+                fitCalcDisplay();
+                if (byKey) calcExpr.focus(); // [EN] znaczek zniknął, fokus wraca do pola
+            });
+            pop.append(name, why, foot);
+            pop.addEventListener('mousedown', function(e) { e.preventDefault(); });
+            pop.addEventListener('keydown', function(e) { if (e.key === 'Escape') calcDoubtBtn.focus(); });
+            document.body.appendChild(pop);
+            _fkPlacePop(pop, calcDoubtBtn, Math.max.apply(null, [calcDoubtBtn, calcResult, document.getElementById('calcResultDraw')].map(function(el) { return el ? el.getBoundingClientRect().bottom : 0; }))); // [EN] pod znaczkiem i wynikiem (bywa w 2 linijkach): działanie i wynik mają być widać do porównania
+            calcDoubtBtn.setAttribute('aria-expanded', 'true');
+            if (byKey) (/** @type {HTMLElement} */ (foot.firstElementChild)).focus();
+        }
+        calcDoubtBtn.addEventListener('mousedown', function(e) { e.preventDefault(); }); // [EN] fokus zostaje w polu (klawiatura telefonu nie znika)
+        calcDoubtBtn.addEventListener('click', function(e) { if (_fkPop && _fkPop._doubt) _fkClosePop(); else _openDoubtPop(e.detail === 0); });
+        window.addEventListener('resize', function() { if (_fkPop && _fkPop._doubt) _fkClosePop(); });
+
+        // ── Szara linijka „(120+80)·15% =” po „=” ──
+        var calcPrevBtn = document.getElementById('calcPrev'), _calcPrev = null, _prevTimer = 0, _prevSpot = ''; // [EN] _calcPrev: { field, expr, carry }, ważne tylko, póki w polu stoi ten wynik
+        var _PREV_H = 40, _PREV_GAP = 4;
+        function _keepPrevLine(expr, carry, doubt) { // [EN] po wpisaniu wyniku do pola; bez linijki, gdy działanie i tak w nim zostało albo była tam sama liczba
+            var e = expr.trim();
+            _calcPrev = calcExpr.value.indexOf(e) >= 0 || _sameNumber(e, calcExpr.value) ? null : { field: calcExpr.value, expr: expr, carry: carry, doubt: doubt };
+        }
+        // [EN] Sama liczba, ewentualnie z jednostką: { n, unit }; działanie, 50%, π, data = null
+        function _loneNumber(text) {
+            var t = String(text).trim(), t0;
+            do { t0 = t; t = t.replace(/^([+\-−]?)\(\s*([^()]*|\(.*?)\s*\)?$/, '$1$2').trim(); } while (t !== t0); // [EN] (5), ((5)), niedomknięte (5
+            var m = /^([+\-−]?)\s*(\d[\d\s]*(?:[.,][\d\s]*)?|[.,]\d+)(e[+\-−]?\d+)?\s*([a-ząćęłńóśźżµμω°€$£²³/]*[23]?)$/i.exec(t);
+            return m && { n: Number((m[1] + m[2] + (m[3] || '')).replace(/\s/g, '').replace(',', '.').replace(/−/g, '-')), unit: m[4].toLowerCase() };
+        }
+        // [EN] „0,50” → „0,5”, „25,0 kg” → „25 kg”: linijka powtórzyłaby tę samą liczbę. Zamiana (1000 g → 1 kg, 5 mln → 5 000 000) zostaje
+        function _sameNumber(expr, field) {
+            var a = _loneNumber(expr), b = a && _loneNumber(field);
+            return !!a && (!a.unit || !!b && (a.n === b.n || a.unit === b.unit));
+        }
+        function _hidePrevLine() { clearTimeout(_prevTimer); _prevSpot = ''; if (calcPrevBtn && !calcPrevBtn.hidden) calcPrevBtn.hidden = true; }
+        // [EN] Miejsce: pas między zapisem a wynikiem, a gdy za niski — wolna lewa strona wiersza wyniku. Kolizja z czymkolwiek
+        //      (wzór, kursor, wynik, ≈, Kroki, chipy) → linijki nie ma; sama nigdy nie zmienia układu. „Zdanie” ma to samo w taśmie nad polem.
+        function _placePrevLine(again) {
+            if (!calcPrevBtn) return;
+            if (!_calcPrev || _calcPrev.field !== calcExpr.value || _calcSentence()) { _hidePrevLine(); return; }
+            clearTimeout(_prevTimer);
+            if (calcPrevBtn.hidden && _resultAnimActive()) { _prevTimer = setTimeout(_placePrevLine, 80); return; } // [EN] wchodzi raz, na gotowy układ
+            var disp = calcExpr.closest('.calc-display'), d = disp.getBoundingClientRect(), w = calcExpr.parentElement.getBoundingClientRect();
+            var draw = document.getElementById('calcResultDraw'), q = (draw && !draw.hidden ? draw : calcResult).getBoundingClientRect();
+            var tb = _calcTextBottom(disp, w), drawn = tb.drawn;
+            var text = !drawn && tb.lines === 1 && tb.tw + tb.padX <= w.width ? w.top + tb.padT + tb.lh : tb.bottom; // [EN] pole bywa wyższe niż jedna linia tekstu
+            var caret = drawn ? calcFormula.querySelector('.calc-caret:not([hidden])') : null;
+            if (caret) text = Math.max(text, caret.getBoundingClientRect().bottom);
+            var words = _prettyExpr(_calcPrev.expr).replace(/\s+/g, ' ').trim(), named = /[a-ząćęłńóśźż]{3,}/i.test(words.replace(/sqrt|sin|cos|tan|ctg|log/g, ''));
+            // [EN] klawisz „,” wpisuje kropkę, a wynik ma przecinek; bez zmian: daty 25.12.2026 i lista po przecinku, np. log(2.5, 8)
+            if (!named && !/(?:^|[^a-z])(?!(?:sqrt|sin|cos|tan|ctg|tg|ln)\()[a-z]+\([^()]*,|\[/i.test(words)) words = words.replace(/(^|[^\d.])(\d+)\.(\d+)(?![\d.])/g, '$1$2,$3');
+            calcPrevBtn.firstElementChild.textContent = words.replace(/[*×]/g, '·').replace(/-/g, '−').replace(/sqrt\(/g, '√(');
+            (/** @type {HTMLElement} */ (calcPrevBtn.lastElementChild)).hidden = words.indexOf('=') >= 0; // [EN] „rozwiąż 2x+3=7” ma już swoje „=”
+            calcPrevBtn.setAttribute('aria-label', 'Przywróć działanie: ' + words);
+            calcPrevBtn.classList.toggle('is-words', named);
+            var wasHidden = calcPrevBtn.hidden;
+            calcPrevBtn.hidden = false;
+            calcPrevBtn.style.setProperty('--prev-w', 'none');
+            var need = calcPrevBtn.offsetWidth, left = w.left - (drawn ? 2 : 8); // [EN] odstęp w środku 8 px: napis równo z zapisem w polu
+            var walls = [];
+            [calcResult, draw, calcApprox, calcDoubtBtn, calcCopyBtn, calcExplainTip, document.getElementById('calcStepsNote'), calcLiveHint, calcExplain, calcEmptySuggest].forEach(function(el) {
+                if (!el || el.hidden || el.classList.contains('is-noroom')) return;
+                var b = el.getBoundingClientRect();
+                if (b.width > 1 && b.height > 1) walls.push(b);
+            });
+            var fits = function(top, width) {
+                if (top < text + _PREV_GAP || top + _PREV_H > d.bottom - 1 || width < Math.min(need, 120)) return false;
+                var right = left + Math.min(need, width);
+                return !walls.some(function(b) { return b.left < right && b.right > left && b.top < top + _PREV_H && b.bottom > top; });
+            };
+            var spot = [[q.top - _PREV_H, w.right - left], [(q.top + q.bottom - _PREV_H) / 2, walls.reduce(function(m, b) { return b.left > left && b.bottom > q.top ? Math.min(m, b.left) : m; }, w.right) - left - 12]]
+                .filter(function(s) { return fits(s[0], s[1]); })[0];
+            if (!spot) { _hidePrevLine(); return; }
+            if (wasHidden && !(again === true && _prevSpot === spot.join())) { // [EN] układ jeszcze się dosuwa (rząd rozpisania, skala wzoru) — pokaż, gdy po chwili miejsce jest to samo
+                _hidePrevLine(); _prevSpot = spot.join();
+                _prevTimer = setTimeout(function() { _placePrevLine(true); }, 120);
+                return;
+            }
+            calcPrevBtn.style.setProperty('--prev-top', Math.round(spot[0] - d.top - disp.clientTop) + 'px');
+            calcPrevBtn.style.setProperty('--prev-left', Math.round(left - d.left - disp.clientLeft) + 'px');
+            calcPrevBtn.style.setProperty('--prev-w', Math.floor(spot[1]) + 'px');
+            if (wasHidden) { calcPrevBtn.style.animation = 'none'; void calcPrevBtn.offsetWidth; calcPrevBtn.style.animation = ''; }
+        }
+        if (calcPrevBtn) {
+            calcPrevBtn.addEventListener('mousedown', function(e) { e.preventDefault(); }); // [EN] fokus zostaje tam, gdzie był (na telefonie nie otwiera klawiatury)
+            calcPrevBtn.addEventListener('click', function(e) {
+                var p = _calcPrev;
+                if (!p) return;
+                if (e.detail === 0) calcExpr.focus(); // [EN] Enter na linijce: przycisk zaraz zniknie, fokus wraca do pola
+                _calcCommitValue(p.expr, p.expr.length, p.expr.length, { carry: p.carry, doubt: p.doubt }); // [EN] zwykła zmiana pola: Cofnij oddaje wynik
+                STATE.calc.justEvaluated = false;
+                _kbSetSel(p.expr.length, p.expr.length);
+                liveEval();
+            });
+        }
+
+        // [EN] dół tego, co widać w polu (rysunek albo tekst) — pod nim jest wolne miejsce na chipy i na linijkę po „=”
+        function _calcTextBottom(disp, w) {
             var cs = getComputedStyle(calcExpr);
             var fs = parseFloat(cs.fontSize) || 16;
             var lh = parseFloat(cs.lineHeight) || fs * 1.3;
@@ -4153,6 +4358,15 @@
                 // [EN] mianownik ułamka wystaje poza pudełko rysunku — dół liczony po wszystkich częściach
                 textBottom = Math.min(w.bottom, _calcInkRect(calcFormula.firstElementChild).bottom); // [EN] bez podpórek MathLive
             }
+            return { bottom: textBottom, lines: lines, tw: tw, padX: padX, padT: padT, lh: lh, drawn: drawn };
+        }
+        function _placeHintChips() {
+            if (!calcLiveHint || calcLiveHint.hidden || !calcLiveHint.classList.contains('is-inline') || !calcExpr || !calcResult) return;
+            var disp = calcLiveHint.closest('.calc-display'), wrap = calcExpr.parentElement, row = calcResult.closest('.calc-result-row');
+            if (!disp || !wrap || !row) return;
+            calcLiveHint.classList.remove('is-noroom', 'is-beside');
+            var d = disp.getBoundingClientRect(), w = wrap.getBoundingClientRect(), r = row.getBoundingClientRect();
+            var tb = _calcTextBottom(disp, w), textBottom = tb.bottom, lines = tb.lines, tw = tb.tw, padX = tb.padX, padT = tb.padT, lh = tb.lh, drawn = tb.drawn;
             var set = function(top, left, width) { // top/left od krawędzi wewnętrznej panelu (bez ramki)
                 calcLiveHint.style.setProperty('--lh-top', Math.round(top - disp.clientTop) + 'px');
                 calcLiveHint.style.setProperty('--lh-left', Math.round(left - disp.clientLeft) + 'px');
@@ -4171,12 +4385,15 @@
                 var availLeft = !faded && resBox.width > 0 ? Math.min(w.width, resBox.left - w.left - 8) : w.width;
                 var fc = calcLiveHint.firstElementChild;
                 var minNeed = fc ? Math.min(w.width, fc.offsetWidth + 4) : 120;
+                if (!calcDoubtBtn.hidden) { availLeft = Math.min(availLeft, calcDoubtBtn.getBoundingClientRect().left - w.left - 14); minNeed = Math.min(minNeed, 120); } // [EN] węższy rząd przewija się w bok
                 if (availLeft >= minNeed) {
                     set(r.bottom - d.top - chipH, w.left - d.left, availLeft);
                     return;
                 }
             }
-            if (resTop - textBottom >= chipH + 4) { // wolny pas nad wynikiem → pełny rząd przyklejony do dołu pasa
+            // [EN] dwie linijki: do 6 px pustego marginesu podpowiedzi (widoczna pigułka jest niższa) może zajść na puste pudełko czcionki okienka □
+            var slack = drawn && calcFormula.firstElementChild._fxLines === 2 ? 6 : 0;
+            if (resTop - textBottom + slack >= chipH + 4) { // wolny pas nad wynikiem → pełny rząd przyklejony do dołu pasa
                 set(resTop - d.top - chipH - 4, w.left - d.left, w.width);
                 return;
             }
@@ -4216,26 +4433,85 @@
             });
         }
 
+        function _openGraphWith(cmd) { // [EN] z kalkulatora do „Wykresy i komendy” z gotowym wzorem (chip „Wykres” i wpisane „wykres …”)
+            graphCommand.value = cmd;
+            updateGraphCmdBadge(cmd);
+            // [EN] audyt #87: na wąskim ekranie zwiń panel wejścia, żeby narysowany wykres był od razu widoczny
+            var kc = /** @type {HTMLDetailsElement|null} */ (document.getElementById('komendaInputCard'));
+            if (kc && cmd && !(_wideMQ && _wideMQ.matches)) kc.open = false;
+            switchTab('komenda');
+            if (panelsEl) panelsEl.scrollTop = 0;
+            updateGraph();
+        }
+
+        // [EN] chipy samej funkcji: tylko te, które po stuknięciu dadzą wynik (bez „Jeszcze tego nie rozwiążę”)
+        var _chipWorksFor = '', _chipWorks = {};
+        function _workingChips(chips, raw) {
+            if (!window.MATM0_HINT.isFunctionOfX(raw)) return chips;
+            if (_chipWorksFor !== raw) { _chipWorksFor = raw; _chipWorks = {}; }
+            return chips.filter(function (c) {
+                if (c.save) {
+                    var old = STATE.constants[_savedConstAt(c.save.name)];
+                    return _isFuncConst(c.save) && !_nameTaken(c.save.name) && !(old && _noSpaces(old.value) === _noSpaces(c.save.value));
+                }
+                if (!c.replace) return true;
+                if (!(c.replace in _chipWorks)) {
+                    var r = evalCalcExpression(c.replace, { preview: true });
+                    _chipWorks[c.replace] = r.kind === 'steps' && !!r.text && r.text !== _UNSUPPORTED_TXT && !(r.text === 'D = ∅' && _hasValueSomewhere(raw));
+                }
+                return _chipWorks[c.replace];
+            });
+        }
+        function _savedConstAt(name) {
+            return STATE.constants.findIndex(function (c) { return !!c && String(c.name).toLowerCase() === name.toLowerCase(); });
+        }
+        function _noSpaces(s) { return String(s).replace(/\s+/g, ''); }
+        // [EN] literę zajmuje stała liczbowa („F = 96485”) albo własna jednostka: funkcja nie może jej po cichu skasować
+        function _nameTaken(name) {
+            var low = name.toLowerCase();
+            return STATE.constants.some(function (c) {
+                return !!c && (String(c.name).toLowerCase() === low || (c.kind === 'unit' && String(c.unit).toLowerCase() === low)) && (c.kind === 'unit' || !_isFuncConst(c));
+            });
+        }
+        // [EN] silnik podaje dla floor, round i x! dziedzinę pustą, choć funkcja ma wartości — takiej odpowiedzi nie proponujemy
+        function _hasValueSomewhere(raw) {
+            var d = window.MATM0_HINT.functionDef(raw), fn = window.MATM0_NUMERIC.compileGraphExpression(d ? d.bodyX : raw);
+            return [-2.3, 0.4, 1.37, 5, 20].some(function (x) { try { return isFinite(fn(x)); } catch (e) { return false; } });
+        }
+        function _constsChanged() { var saved = saveConstants(); registerCustomUnits(); renderConstants(); liveEval(); return saved; }
+        // [EN] chip „Zapisz f(x)”: funkcja trafia do Moich Stałych, ta sama nazwa jest podmieniana, a Cofnij oddaje poprzedni wpis
+        function _saveFunctionConst(fn) {
+            if (_nameTaken(fn.name)) return;
+            var at = _savedConstAt(fn.name), old = STATE.constants[at], entry = { name: fn.name, value: fn.value, unit: '' };
+            if (at >= 0) STATE.constants[at] = entry; else STATE.constants.push(entry);
+            var back = function () {
+                var now = STATE.constants.indexOf(entry);
+                if (now < 0) return;
+                if (old) STATE.constants[now] = old; else STATE.constants.splice(now, 1);
+                _constsChanged();
+            };
+            if (!_constsChanged()) { // [EN] brak miejsca: komunikat błędu zostaje, a lista wraca do tego, co naprawdę jest zapisane
+                if (old) STATE.constants[at] = old; else STATE.constants.pop();
+                registerCustomUnits(); renderConstants(); liveEval();
+                return;
+            }
+            showToast((old ? 'Zmieniono ' : 'Zapisano ') + fn.name + '(' + fn.v + '), użyj np. ' + fn.name + '(2)', 'success', {
+                action: 'Cofnij',
+                onAction: back
+            });
+        }
+
         function _makeLiveHintChip(c) {
             var btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'calc-hint-chip' + (c.replace != null ? ' calc-hint-chip--suggest' : ''); // długi podpis → wielokropek, nie wyjazd za ekran
+            btn.className = 'calc-hint-chip' + (c.replace != null || c.graph || c.save ? ' calc-hint-chip--suggest' : ''); // długi podpis → wielokropek, nie wyjazd za ekran
             btn.textContent = c.label || c;
             if (c.title) { btn.title = c.title; btn.setAttribute('aria-label', c.title); }
             btn.addEventListener('mousedown', function (e) { e.preventDefault(); }); // fokus zostaje w polu
             btn.addEventListener('click', function () {
                 if (!calcExpr) return;
-                if (c.graph && graphCommand) { // [EN] chip „Wykres” przy samej funkcji: ta sama droga co kreator (Komenda + updateGraph)
-                    graphCommand.value = c.graph;
-                    if (typeof updateGraphCmdBadge === 'function') updateGraphCmdBadge(c.graph);
-                    // [EN] audyt #87: na wąskim ekranie zwiń panel wejścia, żeby narysowany wykres był od razu widoczny
-                    var kc = document.getElementById('komendaInputCard');
-                    if (kc && !(_wideMQ && _wideMQ.matches)) kc.open = false;
-                    switchTab('komenda');
-                    if (panelsEl) panelsEl.scrollTop = 0;
-                    updateGraph();
-                    return;
-                }
+                if (c.save) { _saveFunctionConst(c.save); return; }
+                if (c.graph && graphCommand) { _openGraphWith(c.graph); return; } // [EN] chip „Wykres” przy samej funkcji
                 if (c.replace != null) { // chip „Jako pensja / Jako VAT” podmienia całe wyrażenie
                     _calcCommitValue(c.replace, c.replace.length, c.replace.length);
                 } else {
@@ -4307,7 +4583,8 @@
                 _scheduleAssistLayout();
                 return;
             }
-            var chips = HINT.getLiveHints(calcExpr ? calcExpr.value : '');
+            var exprNow = calcExpr ? calcExpr.value : '';
+            var chips = _workingChips(HINT.getLiveHints(exprNow), exprNow);
 
             if (_calcChipsInline()) { // klawisze — chipy w panelu (_showInlineHint), nie dymek nad kartą ani rząd pod wynikiem
                 if (_calcAssistBubbleKind === 'live') _hideCalcAssistBubble();
@@ -4483,6 +4760,10 @@
         function _buildEmptySuggest(exprSnap) {
             var HINT = window.MATM0_HINT;
 
+            // [EN] „wykres x^2-3”: wykresy rysuje druga zakładka — jedno stuknięcie przenosi tam z gotowym wzorem
+            var gr = /^\s*(?:(?:na)?rysuj|plot|wykresy?)(?:(?:\s+wykresy?(?:\s+funkcj[ięe])?|\s+funkcj[ięe])?\s*:?\s*|(?:(?:\s+wykresy?(?:\s+funkcj[ięe])?|\s+funkcj[ięe])(?:\s*:\s*|\s+(?![\s:*/^=]|\+\s))|(?:\s*:\s*|\s+(?![\s:*/^=]|[+\-−]\s)))(\S.*))$/i.exec(exprSnap); // ten sam wzór co CMD_LEAD_RE w js/graph-ui.js
+            if (gr) return { label: 'Narysuj w „Wykresy i komendy” ›', applyValue: (gr[1] || '').trim(), kind: 'graph' };
+
             // [EN] Warstwa B / B3 — najpierw spróbuj ZROZUMIEĆ swobodne zdanie: znormalizuj
             // („ile to 5 plus 5" → „5 + 5") i POLICZ na podgląd. Pokaż tylko, gdy realnie
             // się liczy — zła interpretacja = brak podglądu, nigdy cichy błąd.
@@ -4495,6 +4776,12 @@
                         if (out) return { label: 'Rozumiem to jako: ' + cand + ' = ' + out, applyValue: cand, kind: 'intent' };
                     }
                 }
+            }
+            // [EN] „f(2) = 5” przy zapisanej f: równości nie ma czego rozwiązywać, ale wartość f(2) jest policzalna
+            var call = /^([^=<>≤≥≠]+)=[^=<>≤≥≠]*$/.exec(exprSnap), lhs = call ? call[1].trim() : '';
+            if (lhs && _PARSER.resolveFunctionConstants(lhs, _parserEvaluateOpts({})) !== lhs) {
+                var fv = evalCalcExpression(lhs, { preview: true });
+                if (fv && fv.value !== null) return { label: 'Rozumiem to jako: ' + lhs + ' = ' + formatCalcResult(fv), applyValue: lhs, kind: 'intent' };
             }
             // [EN] Fallback — korekta literówki znanej komendy (Warstwa A).
             if (HINT && typeof HINT.fuzzySuggest === 'function') {
@@ -4529,6 +4816,7 @@
                     openCommandHelp();
                     return;
                 }
+                if (kind === 'graph') { _calcAssistBubbleKind = null; _openGraphWith(applyValue); return; }
                 _calcCommitValue(applyValue, applyValue.length, applyValue.length);
                 _calcAssistBubbleKind = null;
                 liveEval();
@@ -4545,8 +4833,15 @@
                     if (kind === 'unknown') {
                         var txt = document.createElement('span');
                         txt.className = 'calc-suggest-text';
-                        txt.textContent = label;
+                        // [EN] telefon: samo sedno, bo pełne zdanie urywało się na „Nie rozumiem sło…”; do instrukcji prowadzi ikona „i”
+                        txt.textContent = _isCalcMobileLayout() ? label.replace(/ (?:słowa|jednostki) (?=„)/, ' ').replace('. Zobacz instrukcję', '') : label;
                         btn.appendChild(txt);
+                        if (txt.textContent !== label) { // [EN] czytnik ekranu słyszy też, dokąd prowadzi stuknięcie
+                            var more = document.createElement('span');
+                            more.className = 'sr-only';
+                            more.textContent = '. Zobacz instrukcję';
+                            btn.appendChild(more);
+                        }
                         btn.appendChild(_makeInfoIcon());
                     } else {
                         btn.textContent = label;
@@ -4597,8 +4892,8 @@
         }
         function _calcUndoPushSnap(snap) {
             var top = _calcUndo.length ? _calcUndo[_calcUndo.length - 1] : null;
-            if (top && top.v === snap.v && top.s === snap.s && top.e === snap.e) return;
-            _calcUndo.push({ v: snap.v, s: snap.s, e: snap.e });
+            if (top && top.v === snap.v && top.s === snap.s && top.e === snap.e) { top.c = snap.c || null; top.d = snap.d || null; return; }
+            _calcUndo.push({ v: snap.v, s: snap.s, e: snap.e, c: snap.c || null, d: snap.d || null });
             if (_calcUndo.length > _CALC_UNDO_MAX) _calcUndo.shift();
         }
         function _calcUndoSync(opts) {
@@ -4606,21 +4901,23 @@
             var cur = calcExpr.value;
             var sel = _calcReadCurSel();
             var now = Date.now();
+            _calcCarry = _CARRY.move(_calcCarry, cur, sel.e);
             if (opts && opts.reset) {
                 _calcUndo = [];
                 _calcRedo = [];
                 _calcFreshCleared = false;
-                _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: false, dir: 0 };
+                _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: false, dir: 0, c: _calcCarry, d: _calcDoubt };
                 return;
             }
             if (opts && opts.replaceTop) {
                 _calcFreshCleared = false;
-                _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: false, dir: 0 };
+                _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: false, dir: 0, c: _calcCarry, d: _calcDoubt };
                 return;
             }
             if (cur === _calcUndoSnap.v) {
                 _calcUndoSnap.s = sel.s;
                 _calcUndoSnap.e = sel.e;
+                _calcUndoSnap.c = _calcCarry; // [EN] nadpisane tymi samymi cyframi: tekst bez zmian, a pełnej wartości już nie ma
                 return;
             }
             var native = !!(opts && opts.native);
@@ -4634,7 +4931,26 @@
                 _calcRedo = [];
             }
             _calcFreshCleared = false;
-            _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: native, dir: dir };
+            _calcUndoSnap = { v: cur, s: sel.s, e: sel.e, ts: now, native: native, dir: dir, c: _calcCarry, d: _calcDoubt };
+        }
+        /** Kursor przestawiony pisaniem (np. „)” przechodzi za nawias), nie strzałką — zapamiętany jak po edycji. */
+        function _calcPlaceCaret(s, e) {
+            try { calcExpr.setSelectionRange(s, e); } catch (err) {}
+            _kbSyncSel();
+            if (calcExpr.value === _calcUndoSnap.v) { _calcUndoSnap.s = s; _calcUndoSnap.e = e; }
+        }
+        /** Czy od ostatniej edycji kursor przestawiono strzałką albo stuknięciem (wtedy człowiek celowo wszedł do pola). */
+        function _calcCaretMoved() {
+            var sel = _calcReadCurSel();
+            return calcExpr.value === _calcUndoSnap.v && (sel.s !== _calcUndoSnap.s || sel.e !== _calcUndoSnap.e);
+        }
+        /** ⌫ po znaku, który wyszedł z pola (100/4+⌫0): gdzie stał kursor, zanim ten znak wpisano; −1 = nie wiadomo albo to nie koniec pola. */
+        function _calcCaretBefore(text, at) {
+            for (var i = _calcUndo.length - 1; i >= 0; i--) {
+                var u = _calcUndo[i];
+                if (u.v === text) return u.s === u.e && u.s <= at && /^\)*$/.test(text.slice(u.s, at)) ? u.s : -1;
+            }
+            return -1;
         }
         function _calcCommitValue(nextVal, nextStart, nextEnd, opts) {
             _calcLastTap.ts = 0;
@@ -4642,6 +4958,7 @@
             var cur = calcExpr.value;
             var ns = nextStart != null ? nextStart : nextVal.length;
             var ne = nextEnd != null ? nextEnd : ns;
+            var carry = _carryNow();
             if (nextVal !== cur || (_calcFreshCleared && nextVal !== _calcUndoSnap.v)) {
                 if (!(opts && opts.noUndo)) {
                     var before;
@@ -4649,9 +4966,9 @@
                         before = _calcUndoSnap;
                     } else if (cur === _calcUndoSnap.v) {
                         var cs = _calcReadCurSel();
-                        before = { v: cur, s: cs.s, e: cs.e, ft: (opts && opts.ftPrev) || _calcUndoSnap.ft || null };
+                        before = { v: cur, s: cs.s, e: cs.e, ft: (opts && opts.ftPrev) || _calcUndoSnap.ft || null, c: carry, d: _calcDoubt };
                     } else {
-                        before = { v: cur, s: cur.length, e: cur.length, ft: (opts && opts.ftPrev) || null };
+                        before = { v: cur, s: cur.length, e: cur.length, ft: (opts && opts.ftPrev) || null, c: carry, d: _calcDoubt };
                     }
                     if (before.v !== nextVal) {
                         _calcUndoPushSnap(before);
@@ -4661,7 +4978,10 @@
                 calcExpr.value = nextVal;
             }
             _calcFreshCleared = false;
-            _calcUndoSnap = { v: nextVal, s: ns, e: ne, ts: Date.now(), native: false, dir: 0, ft: (opts && opts.ftNext) || null };
+            // [EN] Nowy tekst nie ma pełnej wartości, chyba że poda ją „=”, historia albo szablon (carry) lub jest to edycja obok wyniku (edit)
+            _calcCarry = opts && opts.edit ? _CARRY.move(carry, nextVal, ne) : (opts && opts.carry) || null;
+            if (opts && opts.doubt !== undefined) _calcDoubt = opts.doubt && !opts.doubt.scan ? { read: nextVal, scan: opts.doubt } : opts.doubt; // [EN] sam powód: niepewny jest cały nowy tekst
+            _calcUndoSnap = { v: nextVal, s: ns, e: ne, ts: Date.now(), native: false, dir: 0, ft: (opts && opts.ftNext) || null, c: _calcCarry, d: _calcDoubt };
             if (!(opts && opts.skipSel) && document.activeElement === calcExpr) {
                 try { calcExpr.setSelectionRange(ns, ne); } catch (e) {}
             }
@@ -4681,11 +5001,13 @@
             if (!from.length) return false;
             var curSel = _calcReadCurSel();
             var curFt = (_ftState && _ftExact && _ftExpr === calcExpr.value) ? { tree: _ftState.tree, cursor: _ftState.cursor } : null;
-            to.push({ v: calcExpr.value, s: curSel.s, e: curSel.e, ft: curFt });
+            to.push({ v: calcExpr.value, s: curSel.s, e: curSel.e, ft: curFt, c: _carryNow(), d: _calcDoubt });
             if (to.length > _CALC_UNDO_MAX) to.shift();
             var target = from.pop();
             calcExpr.value = target.v;
-            _calcUndoSnap = { v: target.v, s: target.s, e: target.e, ts: Date.now(), native: false, dir: 0, ft: target.ft || null };
+            _calcCarry = target.c || null;
+            _calcDoubt = target.d || null;
+            _calcUndoSnap = { v: target.v, s: target.s, e: target.e, ts: Date.now(), native: false, dir: 0, ft: target.ft || null, c: _calcCarry, d: _calcDoubt };
             _clearCalcEvalState();
             _calcExitPos = -1;
             _calcTapText = false;
@@ -4718,7 +5040,7 @@
             var end   = focused && input.selectionEnd   != null ? input.selectionEnd   : input.value.length;
             var next  = input.value.slice(0, start) + text + input.value.slice(end);
             if (input === calcExpr) {
-                _calcCommitValue(next, start + text.length, start + text.length);
+                _calcCommitValue(next, start + text.length, start + text.length, _carryEdit(start, end));
             } else {
                 input.value = next;
                 try { input.setSelectionRange(start + text.length, start + text.length); } catch(e) {}
@@ -4732,18 +5054,20 @@
                 var s = wasFocused && calcExpr.selectionStart != null ? calcExpr.selectionStart : calcExpr.value.length;
                 var en = wasFocused && calcExpr.selectionEnd != null ? calcExpr.selectionEnd : calcExpr.value.length;
                 if (text === '=' && typeof FK.physicalBeforeInput === 'function') {
-                    var eqPhys = FK.physicalBeforeInput(calcExpr.value, s, en, '=', { isSentence: document.body.classList.contains('calc-sentence') });
+                    var editEq = function(v) { return FK.physicalBeforeInput(v, s, en, '=', { isSentence: document.body.classList.contains('calc-sentence') }); };
+                    var eqPhys = editEq(calcExpr.value);
                     if (eqPhys) {
-                        _calcCommitValue(eqPhys.value, eqPhys.selStart, eqPhys.selEnd);
+                        _calcCommitValue(eqPhys.value, eqPhys.selStart, eqPhys.selEnd, { carry: _carryFollow(editEq) });
                         if (!wasFocused && calcExpr && document.activeElement === calcExpr) calcExpr.blur();
                         _kbSyncSel();
                         liveEval();
                         return;
                     }
                 }
-                var res = FK.insertTemplate(calcExpr.value, s, en, { label: text, ins: text });
+                var editT = function(v) { return FK.insertTemplate(v, s, en, { label: text, ins: text }); };
+                var res = editT(calcExpr.value);
                 if (res.value !== calcExpr.value.slice(0, s) + text + calcExpr.value.slice(en)) {
-                    _calcCommitValue(res.value, res.selStart, res.selEnd);
+                    _calcCommitValue(res.value, res.selStart, res.selEnd, { carry: _carryFollow(editT) });
                     if (!wasFocused && calcExpr && document.activeElement === calcExpr) calcExpr.blur();
                     _kbSyncSel();
                     liveEval();
@@ -4769,7 +5093,7 @@
                 var nextRange = FT.cursorToRange(nextSt.tree, nextSt.cursor);
                 _ftState = nextSt; _ftExpr = nextExpr; _ftExact = true; _ftVarSel = false;
                 if (nextExpr !== cur) {
-                    _calcCommitValue(nextExpr, nextRange.start, nextRange.end, { ftPrev: prevFt, ftNext: { tree: nextSt.tree, cursor: nextSt.cursor } });
+                    _calcCommitValue(nextExpr, nextRange.start, nextRange.end, { carry: _carryTree(prevFt, nextSt.tree), ftPrev: prevFt, ftNext: { tree: nextSt.tree, cursor: nextSt.cursor } });
                 } else if (document.activeElement === calcExpr) {
                     try { calcExpr.setSelectionRange(nextRange.start, nextRange.end); } catch (err) {}
                 }
@@ -4777,15 +5101,16 @@
                 return;
             }
             if (!FK) { if (s !== e) _calcEditRange(s, e, ''); else if (s > 0) _calcEditRange(s - 1, s, ''); return; }
-            var res = _calcUnitBksp(cur, s, e) || FK.smartBackspace(cur, s, e), nx = res.value;
-            if (nx !== cur) _calcCommitValue(nx, res.selStart, res.selEnd);
+            var editB = function(v) { return _calcUnitBksp(v, s, e) || FK.smartBackspace(v, s, e); };
+            var res = editB(cur), nx = res.value;
+            if (nx !== cur) _calcCommitValue(nx, res.selStart, res.selEnd, { carry: _carryFollow(editB) });
             else if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(res.selStart, res.selEnd); } catch (err) {} }
             _kbSetSel(res.selStart, res.selEnd);
         }
-        function _calcEditRange(start, end, text) {
+        function _calcEditRange(start, end, text, opts) {
             var cur = calcExpr.value;
             var next = cur.slice(0, start) + text + cur.slice(end);
-            _calcCommitValue(next, start + text.length, start + text.length);
+            _calcCommitValue(next, start + text.length, start + text.length, opts || _carryEdit(start, end));
         }
         // AC z padu kasuje bez fokusu, więc ⌘Z nie pomoże — przy dłuższym wyrażeniu dymek „Cofnij”.
         // Krótkie wpisy (do 12 znaków) i sam wynik po „=” czyścimy po cichu, jak zwykły kalkulator.
@@ -4795,12 +5120,12 @@
         // ↑ działa w pierwszej linii pola, ↓ w ostatniej — wielolinijkowe wyrażenie
         // dalej da się przechodzić strzałkami. Własna edycja pola kończy przeglądanie,
         // a ↓ za najnowszym wpisem oddaje to, co było wpisane przed pierwszym ↑.
-        var _calcHistNav = { idx: -1, draft: '', shown: null };
+        var _calcHistNav = { idx: -1, draft: '', draftCarry: null, draftDoubt: null, shown: null };
         function _calcHistoryExprs() {
             var out = [];
             STATE.history.forEach(function(it) {
-                var ex = String(it && it.text || '').split(' = ')[0].trim();
-                if (ex && out[out.length - 1] !== ex) out.push(ex);
+                var raw = String(it && it.text || '').split(' = ')[0], ex = raw.trim(), c = it && it.carry;
+                if (ex && (!out.length || out[out.length - 1].text !== ex)) out.push({ text: ex, carry: _CARRY.load(c && Object.assign({}, c, { at: c.at - raw.indexOf(ex) }), ex) });
             });
             return out;
         }
@@ -4815,10 +5140,10 @@
             var next = _calcHistNav.idx + dir;
             if (dir > 0 && next >= list.length) return list.length > 0 && _calcHistNav.idx >= 0; // koniec listy: zostań
             if (dir < 0 && _calcHistNav.idx < 0) return false;
-            if (_calcHistNav.idx < 0) _calcHistNav.draft = val;
+            if (_calcHistNav.idx < 0) { _calcHistNav.draft = val; _calcHistNav.draftCarry = _carryNow(); _calcHistNav.draftDoubt = _calcDoubt; }
             _calcHistNav.idx = next;
-            var text = next < 0 ? _calcHistNav.draft : list[next];
-            _calcEditRange(0, val.length, text);
+            var item = next < 0 ? { text: _calcHistNav.draft, carry: _calcHistNav.draftCarry, doubt: _calcHistNav.draftDoubt } : list[next];
+            _calcEditRange(0, val.length, item.text, { carry: item.carry, doubt: item.doubt || null });
             // execCommand wywołuje „input”, a ten otwiera autouzupełnianie — kolejne ↑
             // trafiłoby w listę zamiast w historię.
             if (calcExprAC) calcExprAC.classList.remove('open');
@@ -4835,9 +5160,31 @@
             if (!STATE.calc.justEvaluated || !calcExpr) return;
             _calcFreshCleared = true; // [EN] trzyma poprzedni wynik w _calcUndoSnap, więc „5 → nowy wpis” jest 1 krokiem ⌘Z
             calcExpr.value = '';
+            _calcCarry = null;
+            _calcDoubt = null;
             _ftReset();
             if (document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(0, 0); } catch (e) {} }
             _clearCalcEvalState();
+        }
+
+        // Fizyczna klawiatura ma te same zasady co pad: po „=” cyfra/tekst zaczyna nową
+        // kalkulację, operator kontynuuje na wyniku. Kliknięcie w pole wyłącza ten stan, więc ręczna edycja pozostaje możliwa.
+        function _calcKeyAfterEquals(key) {
+            if (!STATE.calc.justEvaluated) return;
+            if (['+', '-', '*', '/', '×', '÷', '%'].indexOf(key) !== -1) {
+                STATE.calc.justEvaluated = false;
+            } else if (key !== '=' && key.length === 1) {
+                _beginFreshCalcAfterEquals();
+            } else if (key === 'Backspace' || key === 'Delete') {
+                STATE.calc.justEvaluated = false;
+            }
+        }
+
+        // Pisanie bez kursora w polu: fokus w keydown, bez preventDefault — przeglądarka wstawia ten sam znak już do pola,
+        // więc idzie tą samą drogą co zwykłe pisanie (nawiasy, ułamki, potęgi, litery), bez osobnej listy dozwolonych znaków.
+        function _calcTypeIntoField(key) {
+            _calcKeyAfterEquals(key);
+            calcExpr.focus({ preventScroll: true });
         }
 
         // Placeholder: na wąsko — marquee; gdy jest miejsce w pionie — zawijanie (2 linie, wyrównane do prawej).
@@ -5147,8 +5494,8 @@
             _invalidateCalcMaxWCache();
             var panel = document.getElementById('panel-calculator');
             if (!panel || !calcGrid) return;
-            var card = panel.querySelector('.card');
-            var display = card && card.querySelector('.calc-display');
+            var card = /** @type {HTMLElement|null} */ (panel.querySelector('.card'));
+            var display = /** @type {HTMLElement|null} */ (card && card.querySelector('.calc-display'));
             if (!card || !display) return;
             document.body.classList.remove('calc-expr-focused');
             calcGrid.style.removeProperty('display');
@@ -5254,6 +5601,9 @@
         var _onlineFetchTimer = 0;
 
         function liveEval() {
+            _calcRejectTooLong();
+            _syncDoubt(); // [EN] przed pomiarem wyniku: znaczek zajmuje miejsce w jego wierszu
+            if (_calcPrev && _calcPrev.field !== calcExpr.value) { _calcPrev = null; _hidePrevLine(); } // [EN] nowe działanie
             var empty = !calcExpr.value;
             _calcWasEmpty = empty;
             var dispEl = calcExpr && calcExpr.closest('.calc-display');
@@ -5269,20 +5619,10 @@
             }
             updatePlaceholderMarquee();
             // fitCalcLayout poza zmianą pusty/aktywny tylko przy resize/zakładce (unika skakania UI).
-            // Wyrażenia z samych liczb całkowitych i +,−,×,() liczymy BigInt-em (dokładnie,
-            // do CALC_MAX_DIGITS_BIGINT cyfr). Pozostałe idą przez float — krótszy limit cyfr.
-            var rawVal = calcExpr.value;
-            var clamped = clampCalcExprInput(rawVal);
-            if (clamped !== calcExpr.value) {
-                _calcLimitNotice(rawVal, _calcClampReason(rawVal));
-                var atEnd = calcExpr.selectionStart >= calcExpr.value.length;
-                calcExpr.value = clamped;
-                if (atEnd && document.activeElement === calcExpr) { try { calcExpr.setSelectionRange(clamped.length, clamped.length); } catch (e) {} }
-                _calcUndoSync({ replaceTop: true });
-            }
             var isReadback = STATE.calc.justEvaluated && calcExpr.value === STATE.calc._evalText;
             var readbackUnit = isReadback ? STATE.calc._evalUnit : null;
-            var res = evalCalcExpression(calcExpr.value, readbackUnit ? { readbackUnit: readbackUnit } : null);
+            // [EN] sam wynik w polu pokazuje to, co widać (ekran po „=” bez zmian); pełna wartość liczy się, gdy dojdzie dalsze działanie
+            var res = (_calcCarry && _calcCarry.src === calcExpr.value.replace(/[\s+\-−×÷*/]+$/, '') ? evalCalcExpression : _evalCalcField)(calcExpr.value, readbackUnit ? { readbackUnit: readbackUnit } : null);
             if (isReadback && STATE.calc._evalDisplayText && res && !res.error) {
                 res.text = STATE.calc._evalDisplayText;
             }
@@ -5619,6 +5959,85 @@
             if (ni >= stops.length) return { pos: v.length, exit: false };
             return { pos: stops[ni].s, exit: !!stops[ni].exit };
         }
+        var _STACKED_SCOPES = { numer: 1, denom: 1, num: 1, den: 1, from: 1, to: 1, lo: 1, hi: 1, row: 1, lhs: 1, rhs: 1, order: 1, deg: 1, n: 1, k: 1 };
+        // [EN] ↑/↓ z klawiatury i z pada Wzory (pad = { keepFocus }): linijka licznika/mianownika → piętro wzoru → linijka działania.
+        //      true = obsłużone; na krawędzi ułamka, granic i klamry też, żeby historia nie nadpisała wzoru
+        function _calcVertical(down, pad) {
+            if (_calcLineStep(down, true, pad)) return true;
+            var FT = window.MATM0_FTREE, FM = window.MATM0_FMODEL, from = _calcCaretRect(), ft = _ftActive(true);
+            if (ft && FT && !FT.isTreeEmpty(ft.tree)) {
+                var next = down ? FT.moveDown(ft) : FT.moveUp(ft);
+                if (next !== ft) {
+                    _ftCommit(next, { keepFocus: !pad || pad.keepFocus });
+                    _calcEnterCell(from, down, pad);
+                    return true;
+                }
+                if ((FT.findPath(ft.tree, ft.cursor.slotId) || []).some(function (p, i) { return i > 0 && _STACKED_SCOPES[p.slot.name]; })) return true;
+                return _calcLineStep(down, false, pad);
+            }
+            var sel = _kbReadSel(), model = _calcDrawnEdit() ? _calcModelFor(calcExpr.value) : null;
+            if (!model || !FM) return false;
+            var exit = _calcExitPos === sel.start && sel.start === sel.end;
+            var mv = typeof FM.stepVertical === 'function' ? FM.stepVertical(model, sel.start, sel.end, exit, down ? 1 : -1) : null;
+            if (mv) {
+                _calcGoToStop({ s: mv.selStart, e: mv.selEnd, exit: mv.exit }, pad);
+                _calcEnterCell(from, down, pad);
+                return true;
+            }
+            var sc = FM.activeScope(model, sel.start, sel.end, exit);
+            if (!sc && sel.start !== sel.end && model.stops) {
+                var sl = model.stops.find(function (st) { return st.slot && st.pos === sel.start && st.end === sel.end; });
+                sc = sl ? model.scopes[sl.scopeId] : null;
+            }
+            for (; sc && sc.kind !== 'root'; sc = sc.parentId >= 0 ? model.scopes[sc.parentId] : null) if (_STACKED_SCOPES[sc.kind]) return true;
+            return _calcLineStep(down, false, pad);
+        }
+        function _calcCaretRect() {
+            var at = calcFormula.querySelector('.calc-caret:not([hidden]), .calc-slot--active');
+            return at && at.getBoundingClientRect();
+        }
+        // [EN] Do sąsiedniej linijki w tym samym miejscu; z brzegowej linijki false. cell: linijki licznika/mianownika
+        function _calcLineStep(down, cell, pad) {
+            var snap = _calcSnapshotRects(), brk = snap ? snap.whole.brk : [], r = brk.length ? _calcCaretRect() : null;
+            if (!r) return false;
+            var x = (r.left + r.right) / 2, pick;
+            if (cell) {
+                var b = brk.find(function (k) { return _fxInCell(k, r) && _fxBelow(k, r) !== down; });
+                pick = b && !_fxInnerStep(b, r, down) && _fxCellStop(b, down, x, snap);
+            } else {
+                var ys = brk.filter(function (k) { return !k.cell && _fxBelow(k, r) !== down; }).map(function (k) { return k.y; });
+                if (!ys.length) return false;
+                ys.sort(function (a, c) { return down ? a - c : c - a; });
+                pick = _calcPickStop(x, ys.length > 1 ? ys[1] + (down ? -2 : 2) : down ? snap.whole.bottom : snap.whole.top, snap); // [EN] dalszy brzeg sąsiedniej linijki
+            }
+            if (!pick) return false;
+            _calcGoToStop(pick, pad);
+            return true;
+        }
+        // [EN] Po przejściu licznik ↔ mianownik: w złamanym piętrze staje w linijce przy kresce, w tym samym miejscu, a nie na końcu piętra
+        function _calcEnterCell(from, down, pad) {
+            var snap = from && _calcSnapshotRects(), spot = snap && snap.whole.brk.length ? _calcCaretSpot(_kbReadSel().start, snap) : null;
+            if (!spot) return;
+            var q = { left: spot.x, right: spot.x, top: spot.top, bottom: spot.bottom };
+            var b = snap.whole.brk.find(function (k) { return _fxInCell(k, q) && !_fxInCell(k, from); });
+            var pick = b && _fxCellStop(b, !down, (from.left + from.right) / 2, snap);
+            if (pick) _calcGoToStop(pick, pad);
+        }
+        // [EN] kursor na przystanek rysunku (stuknięcie, ↑/↓); pad = strzałka z ekranu: bez wysuwania klawiatury systemu
+        function _calcGoToStop(pick, pad) {
+            _calcExitPos = pick.exit && !_calcTapText ? pick.s : -1;
+            if (pick.slotId != null && _ftState && _ftExact && window.MATM0_FTREE) {
+                _ftState = window.MATM0_FTREE.setCursor(_ftState, { slotId: pick.slotId, index: pick.index });
+                _ftVarSel = false;
+            }
+            if (pad) _fkApplySel(pick.s, pick.e, pad.keepFocus);
+            else {
+                calcExpr.focus();
+                try { calcExpr.setSelectionRange(pick.s, pick.e); } catch (err) {}
+                _kbSyncSel();
+            }
+            if (!_fkRefreshFormulaSlot() || !_fxLatex) _syncCalcDrawn();
+        }
         // [EN] stuknięcia trafiają w rysunek (pole przepuszcza je dalej), gdy rysunek ma mapowanie
         function _calcDrawnTap() {
             var disp = calcFormula && calcFormula.closest('.calc-display');
@@ -5637,7 +6056,7 @@
                     if (ex.scope) continue;
                     if (ex.exit && ex.b === pos && (!eBest || (ex.b - ex.a) > (eBest.b - eBest.a))) eBest = ex;
                 }
-                if (eBest) return { x: eBest.q.right + 4, top: eBest.q.top, bottom: eBest.q.bottom };
+                if (eBest) { var eq = eBest.q.tail || eBest.q; return { x: eq.right + 4, top: eq.top, bottom: eq.bottom }; }
             }
             var best = null, bestRank = null;
             for (var i = 0; i < items.length; i++) {
@@ -5651,6 +6070,7 @@
                 if (!bestRank || rk[0] < bestRank[0] || (rk[0] === bestRank[0] && rk[1] < bestRank[1])) { best = { q: it.q, side: sd, off: off }; bestRank = rk; }
             }
             if (!best) return null;
+            if (best.q.head) best.q = best.side ? best.q.tail : best.q.head;
             return { x: best.q.left + (best.q.right - best.q.left) * best.side + best.off, top: best.q.top, bottom: best.q.bottom };
         }
         // [EN] Projekcja jednego przystanku z formula-model na prostokąt w DOM MathLive
@@ -5675,11 +6095,13 @@
                     }
                     if (mst.anchorSide === 0) {
                         var offL = mst.anchorAtom ? (mst.pos === 0 ? -3 : -2) : 0;
-                        return { x: hit.q.left + offL, top: hit.q.top, bottom: hit.q.bottom };
+                        var hq = hit.q.head || hit.q;
+                        return { x: hq.left + offL, top: hq.top, bottom: hq.bottom };
                     }
                     if (mst.anchorSide === 1) {
                         var offR = mst.exit ? 4 : (mst.anchorAtom && !hit.unit ? 3 : 0);
-                        return { x: hit.q.right + offR, top: hit.q.top, bottom: hit.q.bottom };
+                        var tq = hit.q.tail || hit.q;
+                        return { x: tq.right + offR, top: tq.top, bottom: tq.bottom };
                     }
                 }
             }
@@ -5802,6 +6224,7 @@
             var idEls = ink.querySelectorAll('[data-id]');
             if (!idEls.length) return null;
             var fr = calcFormula.getBoundingClientRect(), ir = ink.getBoundingClientRect(), whole = _calcInkRect(ink);
+            whole.brk = _fxBreaks(ink);
             var fxScale = ink._fxScale || parseFloat(ink.style.getPropertyValue('--fx-scale')) || 1;
             var idRects = Object.create(null);
             for (var i = 0; i < idEls.length; i++) {
@@ -5857,6 +6280,8 @@
                 for (var idx = 0; idx <= sl.items.length; idx++) {
                     var L = idx > 0 ? rects[idx - 1] : null;
                     var R = idx < sl.items.length ? rects[idx] : null;
+                    if (L && L.tail) L = L.tail; // [EN] klocek na dwóch linijkach: za nim kursor stoi w ostatniej, przed nim w pierwszej
+                    if (R && R.head) R = R.head;
                     var prevBlk = idx > 0 && isBlk(sl.items[idx - 1]);
                     var nextBlk = idx < sl.items.length && isBlk(sl.items[idx]);
                     var x = null, top = whole.top, bottom = whole.bottom;
@@ -5869,6 +6294,9 @@
                         }
                     } else if (idx === sl.items.length && L) {
                         x = L.right + (prevBlk ? 2 : 0);
+                        top = L.top; bottom = L.bottom;
+                    } else if (L && R && _fxSplit(whole.brk, L, R)) {
+                        x = L.right + (prevBlk ? 2 : 0); // [EN] złamanie linijki: kursor przed znakiem działania stoi na końcu pierwszej
                         top = L.top; bottom = L.bottom;
                     } else if (L && R) {
                         x = R.left > L.right ? (L.right + R.left) / 2 : L.right;
@@ -5910,6 +6338,7 @@
             var els = calcFormula.querySelectorAll('[data-at]');
             if (!els.length) return null;
             var fr = calcFormula.getBoundingClientRect(), ir = ink.getBoundingClientRect(), whole = _calcInkRect(ink);
+            whole.brk = _fxBreaks(ink);
             var items = [], leaves = [], aMin = Infinity, bMax = -Infinity;
             for (var i = 0; i < els.length; i++) {
                 var el = els[i], r = el.getAttribute('data-at').split('-'), a = +r[0], b = +r[1];
@@ -5938,20 +6367,33 @@
             snap = snap || _calcSnapshotRects();
             if (!snap || !snap.stops.length) return null;
             var v = calcExpr.value, ds = calcFormula.scrollLeft - snap.scroll0, sx = x + ds;
-            if (sx > snap.whole.right + 6) {
+            // [EN] kilka linijek: palec wybiera linijkę, a przystanki szukane są tylko w niej (na prawo od pierwszej = jej koniec, nie koniec działania)
+            var brk = snap.whole.brk, pt = { x: Math.max(snap.whole.left, Math.min(snap.whole.right, sx)), top: y, bottom: y };
+            var last = !brk.some(function (b) { return _fxIn(b, pt) && !_fxBelow(b, pt); }), first = !brk.some(function (b) { return _fxIn(b, pt) && _fxBelow(b, pt); });
+            if (sx > snap.whole.right + 6 && last) {
                 return snap.isTree && _ftState
                     ? { s: v.length, e: v.length, exit: false, slot: false, slotId: _ftState.tree.root.id, index: _ftState.tree.root.items.length }
                     : { s: v.length, e: v.length, exit: snap.hasEndExit, slot: false };
             }
-            if (sx < snap.whole.left - 4) {
+            if (sx < snap.whole.left - 4 && first) {
                 return snap.isTree && _ftState
                     ? { s: 0, e: 0, exit: false, slot: false, slotId: _ftState.tree.root.id, index: 0 }
                     : { s: 0, e: 0, exit: false, slot: false };
             }
+            // [EN] obok złamanego licznika/mianownika: brzeg trafionej linijki, a nie miejsce przed całym ułamkiem albo za nim
+            //      (na prawo od pierwszej, na lewo od drugiej; tylko gdy w tej linijce działania nic więcej z tej strony nie stoi)
+            var sameLine = function (r) { return !brk.some(function (k) { return !k.cell && _fxBelow(k, r) !== _fxBelow(k, pt); }); };
+            var beside = brk.find(function (b) {
+                var right = sx > b.r;
+                return b.cell && (right ? sx > b.r + 6 : sx < b.l - 6) && y >= b.t && y <= b.b && _fxBelow(b, pt) !== right && sameLine({ top: b.y, bottom: b.y }) &&
+                    !snap.stops.some(function (st) { return sameLine(st) && (right ? st.hx > b.r + 10 : st.hx < b.l - 10); });
+            });
+            var edge = beside && _fxCellStop(beside, _fxBelow(beside, pt), sx, snap);
+            if (edge) return edge;
             // [EN] klocek (np. „lim n→∞”): stuknięcie w jego wnętrze trafia w lewą albo prawą krawędź klocka
             for (var ui = 0; ui < snap.leaves.length; ui++) {
                 var u = snap.leaves[ui];
-                if (u.unit && sx >= u.q.left && sx <= u.q.right && y >= snap.whole.top - 12 && y <= snap.whole.bottom + 36) {
+                if (u.unit && !_fxSplit(brk, u.q, pt) && sx >= u.q.left && sx <= u.q.right && y >= snap.whole.top - 12 && y <= snap.whole.bottom + 36) {
                     var upos = (sx - u.q.left) / Math.max(1, u.q.right - u.q.left) < 0.5 ? u.a : u.b;
                     return { s: upos, e: upos, exit: false, slot: false };
                 }
@@ -5959,6 +6401,7 @@
             var best = null, bestD = Infinity;
             for (var i = 0; i < snap.stops.length; i++) {
                 var st = snap.stops[i];
+                if (_fxSplit(brk, st, pt)) continue;
                 var dx = st.slot ? (sx < st.q.left ? st.q.left - sx : sx > st.q.right ? sx - st.q.right : 0) : Math.abs(sx - st.hx);
                 var dy = y < st.ht ? st.ht - y : y > st.hb ? y - st.hb : 0;
                 var d2 = dx * dx + dy * dy;
@@ -5978,14 +6421,25 @@
             return [a, b];
         }
         // [EN] prostokąt elementu rysunku razem z dziećmi (MathLive przesuwa części ułamka względem rodzica)
+        //      Klocek złamany w środku (nawias na dwóch linijkach) ma też head i tail: swoją część w pierwszej i w ostatniej linijce.
         function _calcInkRect(el) {
-            var q = el.getBoundingClientRect(), L = q.left, R = q.right, T = q.top, B = q.bottom;
-            var all = el.querySelectorAll('*');
-            for (var i = 0; i < all.length; i++) {
-                var r = all[i].getBoundingClientRect();
-                if (!r.width || !r.height) continue; // [EN] podpórki MathLive (pstrut): zero szerokości, duża wysokość
+            var all = Array.prototype.slice.call(el.querySelectorAll('*')), q = _calcUnionRect(all, el.getBoundingClientRect());
+            var brs = all.filter(function (e) { return e.className === 'fx-br' && e.closest('.fx-num, .fx-den') === el.closest('.fx-num, .fx-den'); });
+            if (!brs.length) return q;
+            var leaves = all.filter(function (e) { return !e.firstElementChild && e.className !== 'fx-br'; }), at = function (e) { return all.indexOf(e); };
+            var a = at(brs[0]), b = at(brs[brs.length - 1]);
+            var part = function (f) { var u = _calcUnionRect(leaves.filter(f)); return isFinite(u.left) ? u : q; };
+            q.head = part(function (e) { return at(e) < a; });
+            q.tail = part(function (e) { return at(e) > b; });
+            return q;
+        }
+        function _calcUnionRect(els, own) {
+            var L = own ? own.left : Infinity, R = own ? own.right : -Infinity, T = own ? own.top : Infinity, B = own ? own.bottom : -Infinity;
+            els.forEach(function (e) {
+                var r = e.getBoundingClientRect();
+                if (!r.width || !r.height) return; // [EN] podpórki MathLive (pstrut): zero szerokości, duża wysokość
                 L = Math.min(L, r.left); R = Math.max(R, r.right); T = Math.min(T, r.top); B = Math.max(B, r.bottom);
-            }
+            });
             return { left: L, right: R, top: T, bottom: B };
         }
         function _calcCaretSpot(pos, snap) {
@@ -6300,7 +6754,7 @@
             var wrap = calcFormula.parentElement, kids = disp.children;
             for (var i = 0; i < kids.length; i++) {
                 var c = kids[i];
-                if (c === wrap || c.classList.contains('is-inline')) continue; // [EN] chipy przy końcu wzoru jadą razem z nim
+                if (c === wrap || c === calcPrevBtn || c.classList.contains('is-inline')) continue; // [EN] chipy przy końcu wzoru jadą razem z nim
                 var parts = c.children.length ? c.children : [c];
                 for (var j = 0; j < parts.length; j++) {
                     var o = parts[j].getBoundingClientRect();
@@ -6310,31 +6764,276 @@
             }
             return s;
         }
-        function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; skala do 0,5×, dalej przewijanie w poziomie do końca
+        // ── Długie działanie w polu (v1.09.81): pełna wielkość → lekko mniejsza (0,8×) → dwie linijki → przewijanie w bok ──
+        //    Znaki nie schodzą z szerokości poniżej FX_MIN_PX. Wybór zależy tylko od działania i miejsca, nie od tego, co było
+        //    chwilę wcześniej, więc przy tej samej długości układ jest zawsze ten sam (wpisywanie i kasowanie, bez migania).
+        var FX_MIN_PX = 17, FX_FRAC_MIN_PX = 15, FX_SHORT_PX = 16, FX_SHORT_FRAC_PX = 11, FX_LINE_SHRINK = 0.8;
+        // [EN] Granice między linijkami (px ekranu) odczytane z rysunku. Każda działa w swoim obszarze: w całym polu albo w liczniku/mianowniku.
+        function _fxBreaks(ink) {
+            return Array.prototype.map.call(ink.querySelectorAll('.fx-br'), function (br) {
+                var r = br.getBoundingClientRect(), cell = br.closest('.fx-num, .fx-den'), y = (r.top + r.bottom) / 2;
+                if (!cell) return { y: y, cell: false, l: -Infinity, r: Infinity, t: -Infinity, b: Infinity };
+                var c = cell.getBoundingClientRect(), f = cell.closest('.ML__mfrac').getBoundingClientRect(), num = cell.classList.contains('fx-num');
+                var bar = _fxBar(cell.closest('.ML__mfrac'));
+                return { y: y, cell: true, el: cell, num: num, bar: bar, ft: f.top, fb: f.bottom, l: f.left, r: f.right, t: num ? -Infinity : c.top, b: num ? c.bottom : Infinity };
+            });
+        }
+        /** @param {Element} f */
+        function _fxBar(f) { // [EN] własna kreska ułamka, nie kreska ułamka stojącego w jego mianowniku (ten jest w DOM wcześniej)
+            var line = f.querySelector(':scope > .ML__vlist-t > .ML__vlist-r > .ML__vlist > span > .ML__frac-line');
+            if (line) return line.getBoundingClientRect().top;
+            var r = f.getBoundingClientRect(); // [EN] symbol Newtona C(n;k) to ułamek bez kreski: granicą pięter jest jego środek
+            return (r.top + r.bottom) / 2;
+        }
+        // [EN] Czy kursor stoi w mniejszym ułamku tego piętra i ↑/↓ ma w nim drugie piętro (1/2 w liczniku): ono jest bliżej niż następna linijka
+        function _fxInnerStep(b, r, down) {
+            var x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+            return Array.prototype.some.call(b.el.querySelectorAll('.ML__mfrac'), function (f) {
+                var q = f.getBoundingClientRect(), bar = _fxBar(f);
+                return x >= q.left - 3 && x <= q.right + 3 && y > q.top - 6 && y < q.bottom + 6 && (y < bar) === down && !(r.top < bar - 8 && r.bottom > bar + 8);
+            });
+        }
+        function _fxIn(b, r) { var x = r.x != null ? r.x : (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; return x >= b.l - 6 && x <= b.r + 6 && y >= b.t && y <= b.b; }
+        function _fxBelow(b, r) { return (r.top + r.bottom) / 2 > b.y; }
+        // [EN] Czy r (kursor, przystanek) stoi w tym liczniku/mianowniku. Miejsca przed ułamkiem i za nim są wysokie na cały ułamek: przecinają kreskę
+        function _fxInCell(b, r) {
+            var x = r.x != null ? r.x : (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+            return b.cell && x >= b.l - 6 && x <= b.r + 6 && (b.num ? y < b.bar && y > b.ft - 6 : y > b.bar && y < b.fb + 6) && !(r.top < b.bar - 8 && r.bottom > b.bar + 8);
+        }
+        function _fxCellStop(b, low, x, snap) { // [EN] najbliższy przystanek w linijce tego piętra (low = druga)
+            var best = null, bestD = Infinity;
+            snap.stops.forEach(function (st) {
+                if (!_fxInCell(b, st) || _fxBelow(b, st) !== low) return;
+                var d = Math.abs(st.hx - x) + Math.abs((st.top + st.bottom) / 2 - b.y) / 10;
+                if (d < bestD) { bestD = d; best = st; }
+            });
+            return best;
+        }
+        function _fxSplit(brks, p, q) { // [EN] czy między p i q przebiega złamanie linijki
+            return brks.some(function (b) { return _fxIn(b, p) && _fxIn(b, q) && _fxBelow(b, p) !== _fxBelow(b, q); });
+        }
+        // [EN] Miejsca złamania: przed znakiem działania, także w nawiasach (top = poza nawiasami). Liczba, ułamek, potęga i pierwiastek
+        //      to całe klocki MathLive, więc złamanie nie ma jak wypaść w środku; minus liczby ujemnej (na początku, po znaku, po „(”) odpada.
+        function _fxOps(root) {
+            var out = [], afterOp = true, x0 = _fxLeft(root);
+            (function walk(box, top) {
+                for (var c = box.firstElementChild; c; c = c.nextElementSibling) {
+                    var t = c.textContent.replace(/\u200b/g, '').trim();
+                    if (!t) continue; // [EN] odstęp
+                    if (/^[+\-−±·⋅×÷=]$/.test(t)) {
+                        if (!afterOp) out.push({ el: c, x: _fxLeft(c) - x0, top: top, sum: /[+\-−±=]/.test(t) });
+                        afterOp = true;
+                    } else if (c.hasAttribute('data-unit')) afterOp = false; // [EN] klocek (np. „lim x→−∞”): całość
+                    else if (c.classList.contains('ML__left-right') || (c.firstElementChild && !/ML__/.test(c.className))) walk(c, false);
+                    else afterOp = c.classList.contains('ML__open');
+                }
+            })(root, true);
+            return out;
+        }
+        function _fxLeft(el) { // [EN] położenie w układzie, bez transformacji (w trakcie animacji FormulaFlow prostokąty kłamią)
+            for (var x = 0; el && el !== calcFormula; el = el.offsetParent) x += el.offsetLeft;
+            return x;
+        }
+        function _fxTop(el) {
+            for (var y = 0; el && el !== calcFormula; el = el.offsetParent) y += el.offsetTop;
+            return y;
+        }
+        // [EN] Linijki zapełniają się po kolei do końca. force = co najmniej jedno złamanie; null = nie mieści się w n linijkach
+        function _fxFill(ops, total, cap, n, force) {
+            var at = [], start = 0, w = 0;
+            while (total - start > cap || (force && !at.length)) {
+                var o = at.length < n - 1 && ops.filter(function (p) { return p.x > start && p.x - start <= cap; }).pop();
+                if (!o) return null;
+                w = Math.max(w, o.x - start); at.push(o); start = o.x;
+            }
+            return { at: at, w: Math.max(w, total - start) };
+        }
+        // [EN] Najpierw przed + − = poza nawiasami, potem przed · ÷ poza nawiasami (gdy pierwsza linijka nie zostaje prawie pusta), potem + − =
+        //      w nawiasach. Rodzaj miejsc wybiera najmniejszy rozmiar (capMin), żeby znaki nie przeskakiwały między rozmiarami.
+        function _fxPick(ops, total, cap, capMin, n, force) {
+            var kinds = [function (o) { return o.top && o.sum; }, function (o) { return o.top; }, function (o) { return o.sum; }, function () { return true; }];
+            for (var i = 0; i < kinds.length; i++) {
+                var list = ops.filter(kinds[i]), f = _fxFill(list, total, capMin, n, force);
+                if (f && !(i === 1 && f.at.length && f.at[0].x < capMin / 2)) return _fxFill(list, total, cap, n, force);
+            }
+            return null;
+        }
+        function _fxBreakAt(root, at, gap) {
+            root.classList.add('fx-two');
+            // [EN] dwa ułamki jeden pod drugim wypełniają linijki po brzegi: bez odstępu mianownik styka się z licznikiem niżej
+            var x0 = _fxLeft(root), fracs = Array.prototype.map.call(root.querySelectorAll('.ML__mfrac'), function (f) { return _fxLeft(f) - x0; });
+            var has = function (a, b) { return fracs.some(function (x) { return x >= a && x < b; }); };
+            var gaps = at.map(function (o, i) { return has(i ? at[i - 1].x : 0, o.x) && has(o.x, at[i + 1] ? at[i + 1].x : Infinity) ? Math.max(gap, 0.25) : gap; });
+            at.forEach(function (o, i) {
+                var br = document.createElement('span');
+                br.className = 'fx-br';
+                br.style.height = gaps[i] + 'em';
+                o.el.parentNode.insertBefore(br, o.el);
+                for (var p = o.el.parentNode; p !== root; p = p.parentNode) if (p.classList.contains('ML__left-right')) p.classList.add('fx-flow');
+            });
+        }
+        function _fxUnbreak(base) { // [EN] z powrotem jedna linijka
+            base.querySelectorAll('.fx-br').forEach(function (e) { e.remove(); });
+            base.querySelectorAll('.fx-pad').forEach(function (e) { e.style.padding = ''; e.classList.remove('fx-pad'); });
+            [base].concat(Array.prototype.slice.call(base.querySelectorAll('.fx-two, .fx-flow'))).forEach(function (e) { if (e.classList.contains('fx-num')) e.style.marginTop = ''; e.classList.remove('fx-two', 'fx-flow', 'fx-num', 'fx-den'); });
+        }
+        // [EN] Liczniki i mianowniki ułamków stojących w linijce (nie w potędze, pierwiastku ani w innym ułamku; w nawiasie też nie, bo
+        //      MathLive daje nawiasowi stałą wysokość jednej linijki)
+        function _fxCells(base) {
+            var out = [];
+            base.querySelectorAll('.ML__mfrac').forEach(function (f) {
+                if (f.parentElement.closest('.ML__vlist-t, .ML__left-right')) return;
+                var rows = f.querySelectorAll(':scope > .ML__vlist-t > .ML__vlist-r > .ML__vlist'), mid = rows[0] ? rows[0].querySelectorAll(':scope > .ML__center') : [];
+                if (rows.length < 2 || mid.length !== 2) return;
+                [mid[1], mid[0]].forEach(function (c, i) { out.push({ el: c.lastElementChild, num: !i, grow: rows[i], w: c.lastElementChild.offsetWidth, side: f.offsetWidth - rows[0].offsetWidth }); });
+            });
+            return out;
+        }
+        function _fxBreakCell(c, at, gap) { // [EN] licznik rośnie w górę, mianownik w dół; kreska zostaje na osi
+            var h = c.el.offsetHeight; // [EN] przed klasami: one same podnoszą pudełko (block-size: auto)
+            c.el.classList.add('fx-two', c.num ? 'fx-num' : 'fx-den');
+            _fxBreakAt(c.el, at, gap);
+            if (c.num) c.el.style.marginTop = h - c.el.offsetHeight + 'px'; // [EN] dla MathLive licznik ma dalej wysokość jednej linijki — wyższy niż podpórka (3em) zsuwałby się na kreskę
+            // [EN] odstęp = tyle, ile piętro naprawdę wystaje poza tabelkę ułamka (przyrost wysokości myli się przy ułamku w liczniku)
+            var out = _fxTop(c.grow) - _fxTop(c.el);
+            if (!c.num) out = -out + c.el.offsetHeight - c.grow.offsetHeight;
+            else if (!c.el.querySelector('.ML__vlist-t')) out -= 0.3 * parseFloat(getComputedStyle(c.el).fontSize); // [EN] nad samymi cyframi linijka ma puste miejsce
+            c.grow.classList.add('fx-pad');
+            c.grow.style[c.num ? 'paddingTop' : 'paddingBottom'] = Math.max(0, out) + 'px';
+        }
+        // [EN] Czy pod rysunkiem o tej wysokości zostaje miejsce na podpowiedzi i szarą linijkę po „=” (leżą między zapisem a wynikiem)
+        function _fxRoomBelow(disp, inkH) {
+            var need = 0, row = calcResult.closest('.calc-result-row').getBoundingClientRect();
+            if (calcLiveHint && !calcLiveHint.hidden && calcLiveHint.classList.contains('is-inline')) need = calcLiveHint.offsetHeight + 8;
+            if (_calcPrev && _calcPrev.field === calcExpr.value) need = Math.max(need, _PREV_H + _PREV_GAP);
+            var noVal = calcDoubtBtn.hidden && (disp.classList.contains('is-faded') || calcResult.classList.contains('is-noparse')); // [EN] ze znaczkiem „?” wiersz wyniku nie jest pusty
+            var end = noVal ? row.bottom : Math.max(row.top, calcResult.getBoundingClientRect().top);
+            return end - calcFormula.getBoundingClientRect().top - 3 - inkH >= need;
+        }
+        // [EN] Układ na n linijek w skali s, od razu wstawiony w rysunek; null = nie mieści się na szerokość. Najpierw łamie się samo działanie,
+        //      a gdy ułamek jest na to za szeroki: jego licznik i mianownik, tak żeby reszta działania została obok, a jak się nie da, to na całe pole.
+        function _fxLayoutAt(base, w, W, min, s, gap, n) {
+            var cap = W / s, capMin = W / min, ink = calcFormula.firstElementChild;
+            _fxUnbreak(base);
+            var w0 = ink.offsetWidth, f = _fxPick(_fxOps(base), w, cap, capMin, n, true);
+            if (f) { _fxBreakAt(base, f.at, gap); return f.w; }
+            var cells = _fxCells(base), wide = cells.reduce(function (m, c) { return Math.max(m, c.w); }, 0);
+            var rest = [w - wide, cells.length ? cells[0].side : 0]; // [EN] miejsce w linijce poza licznikiem: reszta działania albo same brzegi ułamka
+            for (var i = 0; wide && i < rest.length; i++) {
+                _fxUnbreak(base);
+                var plan = cells.filter(function (c) { return c.w > cap - rest[i]; }).map(function (c) { return { c: c, f: _fxPick(_fxOps(c.el), c.w, cap - rest[i], capMin - rest[i], 2, true) }; }); // [EN] piętro ułamka: najwyżej dwie linijki (Mateusz 2026-12-25), dalej przewijanie w bok
+                if (!plan.length || plan.some(function (p) { return !p.f; })) continue;
+                plan.forEach(function (p) { _fxBreakCell(p.c, p.f.at, gap); });
+                var w1 = w - (w0 - ink.offsetWidth);
+                if (w1 <= cap) return w1;
+                f = _fxPick(_fxOps(base), w1, cap, capMin, n, true);
+                if (f && f.at[0].x >= cap / 2) { _fxBreakAt(base, f.at, gap); return f.w; } // [EN] „5” samo nad ułamkiem wygląda jak osobne działanie
+            }
+            _fxUnbreak(base);
+            return null;
+        }
+        function _fxHigh(base) { return base.offsetTop + base.offsetHeight; }
+        // [EN] Najciaśniejszy układ: ile linijek i jaka wysokość (px). Zależy tylko od zapisu i szerokości, więc wynik może oddać to miejsce bez pętli.
+        function _fxTight(base, w, W, min) {
+            for (var n = 2; n <= 3; n++) if (_fxLayoutAt(base, w, W, min, min, 0, n) != null) {
+                var h = _fxHigh(base) * min;
+                _fxUnbreak(base);
+                return { n: n, h: h, min: min, gap: 0, H: 0 };
+            }
+            return null;
+        }
+        // [EN] Dwa stałe rozmiary zamiast płynnego malenia, żeby znaki nie przeskakiwały między linijkami co klawisz. null = nie mieszczą się.
+        //      Trzecia linijka (nie w ułamku) tylko wtedy, gdy dwie nie wystarczą, a wynik i podpowiedzi nic nie tracą.
+        function _fxTwoLines(base, tight, w, W, H, disp, rowsOn, oneH) {
+            var n = tight.n, min = tight.min, need = n === 2 ? Math.ceil(tight.h) + 2 : 0; // [EN] pełne piksele z zapasem: wynik przelicza się dopiero przy zmianie o cały piksel
+            var sizes = tight.H ? [[min, tight.gap]] : [[FX_LINE_SHRINK, 0.25], [FX_LINE_SHRINK, 0], [min, 0]], oneFits = _fxRoomBelow(disp, oneH);
+            for (var i = 0; i < sizes.length; i++) {
+                var s = sizes[i][0], w2 = s < min ? null : _fxLayoutAt(base, w, W, min, s, sizes[i][1], n);
+                if (w2 == null) continue;
+                var h2 = _fxHigh(base), all = Array.prototype.slice.call(base.querySelectorAll('*'));
+                if (h2 * s + 6 <= H && ((n === 2 && !oneFits) || _fxRoomBelow(disp, h2 * s)) && (!rowsOn || _fxObstacleScale(disp, w2, h2) >= s)) {
+                    return { s: s, w: w2, key: Array.prototype.map.call(base.querySelectorAll('.fx-br'), function (e) { return all.indexOf(e); }) + '/' + sizes[i][1], need: need };
+                }
+            }
+            _fxUnbreak(base);
+            return { s: 0, need: need };
+        }
+        // [EN] Najmniejszy telefon (320 px): dwie linijki w FX_MIN_PX są wyższe niż pole, więc początek działania uciekał za krawędź.
+        //      Wynik oddaje wtedy 1/4 wysokości (fx-rows), a znaki schodzą do FX_SHORT_PX, w samych długich ułamkach do FX_SHORT_FRAC_PX. H z pełnej wielkości wyniku,
+        //      nie z bieżącej, więc bez skakania tam i z powrotem. null = zwykłe dopasowanie.
+        function _fxShort(base, w, W, fpx, disp) {
+            var fit = _getCalcFit(), row = calcResult.closest('.calc-result-row');
+            if (!fit || !row || !disp || _calcSentence() || (window.calcViewportWidth ? window.calcViewportWidth() : window.innerWidth) >= 360) return null;
+            var full = fit.resultBaseFontPx() / (disp.classList.contains('fx-rows') ? 0.75 : 1) * 1.1;
+            var room = row.getBoundingClientRect().bottom - calcFormula.getBoundingClientRect().top - 6;
+            if (room - full >= 3.2 * FX_MIN_PX) return null; // [EN] zwykłe dwie linijki mieszczą się bez tego
+            var H = Math.floor(room - full * 0.75);
+            for (var i = 0; i < (base.querySelector('.ML__mfrac') ? 4 : 2); i++) for (var px = i < 2 ? FX_MIN_PX : FX_SHORT_PX - 0.5; px >= (i < 2 ? FX_SHORT_PX : FX_SHORT_FRAC_PX); px -= 0.5) {
+                var s = px / fpx, gap = i % 2 ? 0 : 0.25; // [EN] z odstępem licznik z drugiej linijki nie wchodzi na pierwszą
+                if (W / w >= s) return { n: 1, h: 0, min: s, H: H, gap: 0 };
+                if (_fxLayoutAt(base, w, W, s, s, gap, 2) == null) continue;
+                var h = _fxHigh(base) * s;
+                _fxUnbreak(base);
+                if (h + 6 <= H) return { n: 2, h: h, min: s, H: H, gap: gap };
+            }
+            return null;
+        }
+        function _fitCalcFormula() { // [EN] A1: pełna szerokość obszaru zapisu; za długie: 0,8×, dwie linijki, na końcu przewijanie w bok
             if (!calcFormula || calcFormula.hidden) return;
-            var ink = calcFormula.firstElementChild, w = ink.offsetWidth, h = ink.offsetHeight;
+            var ink = calcFormula.firstElementChild, base = ink.querySelector('.ML__base');
             var free = calcFormula.clientWidth, H = calcFormula.clientHeight;
-            if (!w || !h || !free || !H) return;
-            var fpx = parseFloat(getComputedStyle(ink).fontSize) || 20, minW = Math.max(0.5, 10 / fpx);
+            if (!base || !ink.offsetWidth || !free || !H) return;
+            if (base.querySelector('.fx-br')) _fxUnbreak(base); // [EN] pomiar zawsze na jednej linijce
+            var w = ink.offsetWidth, h = ink.offsetHeight;
+            var fpx = parseFloat(getComputedStyle(ink).fontSize) || 20, minW = Math.min(1, FX_MIN_PX / fpx), W = Math.max(1, free - 16);
+            // [EN] okienko-duch po „·” jest szersze od cyfry, która je zastąpi — liczone jak cyfra, żeby „12·□” i „12·4” miały ten sam układ
+            var ghost = base.querySelector('.calc-slot--ghost');
+            if (ghost && W / w < 1) w -= Math.max(0, ghost.offsetWidth - 0.5 * fpx);
             // [EN] wysoki wzór (piętrowy ułamek, lim/∫ z ułamkiem; wyżej niż 2em przed skalą) dostaje miejsce jak klamra: wynik ×0,75 (fx-rows).
             //      Naturalna wysokość nie zależy od fx-rows, więc bez pętli; zwykły ułamek (1,84em) zostaje jak był
-            var rowsDisp = calcFormula.closest('.calc-display'), rowsOn = (_fxLatex || '').indexOf('calc-brace') >= 0 || h > 2 * fpx;
-            if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== rowsOn) { rowsDisp.classList.toggle('fx-rows', rowsOn); requestAnimationFrame(fitCalcDisplay); }
-            // [EN] Szerokie wzory trzymają podłogę 0,5× i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
+            var brace = (_fxLatex || '').indexOf('calc-brace') >= 0;
+            var rowsDisp = calcFormula.closest('.calc-display'), tight = !brace && W / w < FX_LINE_SHRINK ? _fxTight(base, w, W, minW) : null;
+            // [EN] licznikowi brakuje odrobiny do dwóch linijek: lekko mniejsze znaki zamiast przewijania. Tylko sam ułamek: znaki obok niego nie schodzą poniżej FX_MIN_PX
+            var frac = base.querySelector('.ML__mfrac'), ink0 = function (e) { return e.textContent.replace(/[\s\u200b]/g, ''); };
+            if (!tight && !brace && W / w < FX_LINE_SHRINK && frac && ink0(frac) === ink0(base)) tight = _fxTight(base, w, W, Math.min(1, FX_FRAC_MIN_PX / fpx));
+            var short = !brace && W / w < minW ? _fxShort(base, w, W, fpx, rowsDisp) : null;
+            if (short) { minW = short.min; tight = short.n === 2 ? short : null; }
+            // [EN] złamany ułamek wyższy niż trzy zwykłe linijki też jest wysokim wzorem
+            var rowsWas = !!rowsDisp && rowsDisp.classList.contains('fx-rows'), rowsTall = !(brace || h > 2 * fpx) && !!tight && (!!short || tight.h > 2.6 * fpx), rowsOn = brace || h > 2 * fpx || rowsTall;
+            var setRows = function (on) { if (rowsDisp && rowsDisp.classList.contains('fx-rows') !== on) { rowsDisp.classList.toggle('fx-rows', on); return true; } return false; };
+            if (setRows(rowsOn) && rowsTall) H = calcFormula.clientHeight;
+            if (short) H = Math.max(H, short.H); // [EN] wynik zmaleje w najbliższej klatce
+            // [EN] Szerokie wzory trzymają podłogę FX_MIN_PX i przewijają się w bok; wysokie podwójne ułamki ((1/2)/(3/4)) mogą zejść do 0,34×, żeby nie ścinało góry/dołu
             //      Odstępy 16 px (6 px lewy na kreskę na poz. 0 + 10 px prawy) i 6 px pion (3 px góra/dół na poświatę aktywnego klocka)
-            var sW = Math.max(minW, Math.min(1, Math.max(1, free - 16) / w));
-            var sH = Math.max(0.34, Math.min(1, Math.max(1, H - 6) / h, rowsOn ? _fxObstacleScale(rowsDisp, w, h) : 1));
-            var s = Math.min(sW, sH);
+            var sW = Math.max(minW, Math.min(1, W / w));
+            var oneS = function () { return Math.min(sW, Math.max(0.34, Math.min(1, Math.max(1, H - 6) / h, rowsOn ? _fxObstacleScale(rowsDisp, w, h) : 1))); };
+            var s = oneS();
+            var two = tight ? _fxTwoLines(base, tight, w, W, H, rowsDisp, rowsOn, h * s) : null, need2 = two ? two.need : 0;
+            // [EN] złamany ułamek nie wszedł nawet z miejscem oddanym przez wynik: zostaje jedna linijka, więc wynik wraca do pełnej wielkości.
+            //      Zawsze liczone od układu z fx-rows, więc bez skakania tam i z powrotem
+            if (rowsTall && !two.s) { rowsOn = false; setRows(false); H = calcFormula.clientHeight; s = oneS(); }
+            if (rowsOn !== rowsWas) requestAnimationFrame(fitCalcDisplay);
+            ink._fxNeed = need2 || h * sW; // [EN] miejsce, które rysowany wynik zostawia zapisowi (js/calc-display-fit.js); nie zależy od H, więc bez pętli
+            if (ink._fxNeed2 !== need2) { ink._fxNeed2 = need2; if (rowsDisp && rowsDisp.classList.contains('has-draw')) requestAnimationFrame(fitCalcDisplay); }
+            if (two && !two.s) two = null;
+            if (two) { s = two.s; w = two.w; }
+            var layout = two ? two.key : '1', moved = ink._fxLayout !== layout || (!!two && ink._fxFitGen !== ink._fxGen), turned = moved && ink._fxFitGen === ink._fxGen && !!ink._fxLayout, glide = false;
+            if (turned && window.MATM0_FORMULA_FLOW) window.MATM0_FORMULA_FLOW.fadeIn(ink); // [EN] ten sam zapis, inne miejsce (obrót, wynik na dwie linie)
+            ink._fxLayout = layout;
+            ink._fxLines = two ? 2 : 1; // [EN] 2 = złamane (także na trzy)
             if (ink._fxScale !== s) {
                 var s0 = ink._fxScale, from = ink.style.transform;
-                ink._fxScale = s;
+                ink._fxScale = s; moved = true;
                 // [EN] Bezpośredni transform + nie-dziedziczone @property --fx-scale: 0 RecalcStyle na 50–96 dzieciach MathLive
                 ink.style.setProperty('--fx-scale', String(s));
                 ink.style.transform = s === 1 ? 'scale(1)' : ('scale(' + s + ')');
                 // [EN] ten sam rysunek, mniej miejsca (pojawił się wynik): skala dojeżdża zamiast skoku; nowy rysunek animuje FormulaFlow
-                if (s0 && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches))
-                    ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 280, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }).onfinish = _syncCalcDrawn;
+                glide = !!s0 && !turned && ink._fxFitGen === ink._fxGen && typeof ink.animate === 'function' && !(_reduceMotion && _reduceMotion.matches);
+                if (glide) ink.animate([{ transform: from }, { transform: ink.style.transform }], { duration: 280, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }).onfinish = _syncCalcDrawn;
             }
+            // [EN] kursor stanął przed zmianą układu (_syncCalcDrawn): po każdej zmianie skali, liczby linijek albo miejsca złamania stawiamy go
+            //      od nowa; także w nowym rysunku o tym samym układzie (to samo działanie wklejone drugi raz). Bez tego po „=” zostawał w środku liczby, a po obrocie telefonu poza ekranem (ta sama skala, inne linijki)
+            if (moved && !glide) { var crS = calcFormula.querySelector('.calc-caret'); if (crS && !crS.hidden) _placeCalcCaret(true); }
             ink._fxFitGen = ink._fxGen;
             // [EN] 6 px z lewej + 10 px na kreskę z prawej — tyle samo co w sW: dopasowany wzór nie wystaje ani o piksel, więc pole
             //      nie przewija się przy każdym znaku i nie miga mgłą (iPhone gubił wtedy cały rysunek na czas animacji, nagranie 2026-12-13)
@@ -6435,6 +7134,7 @@
                 var FF = window.MATM0_FORMULA_FLOW, disp = calcFormula.closest('.calc-display');
                 // [EN] FormulaFlow: tylko rysunek → rysunek (przejście tekst ↔ rysunek zostaje natychmiastowe)
                 var ffSnap = FF && !calcFormula.hidden && disp && disp.classList.contains('is-drawn') ? FF.snapshot(calcFormula.firstElementChild, _fxRaw) : null;
+                var lines0 = calcFormula.firstElementChild._fxLines, scale0 = calcFormula.firstElementChild._fxScale, sl0 = calcFormula.scrollLeft;
                 calcFormula.firstElementChild.innerHTML = ml.convertLatexToMarkup(latex); // [EN] LaTeX z naszego drzewa (litery, liczby)
                 calcFormula.firstElementChild._fxGen = (calcFormula.firstElementChild._fxGen || 0) + 1; // [EN] nowy rysunek: skalę od razu, ruch robi FormulaFlow
                 _fxRaw = raw;
@@ -6467,7 +7167,9 @@
                 if (ffSnap) (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
                     if (_fxLatex !== latex) return;
                     var ink = calcFormula.firstElementChild;
-                    FF.play(ffSnap, ink, raw, { scale: ink._fxScale || 1, onSettle: function () { _syncCalcDrawn(); _placeInlineHint(); } });
+                    var two = lines0 === 2 || ink._fxLines === 2;
+                    var fade = two && (ink._fxLines === lines0 ? ink._fxScale !== scale0 : calcFormula.scrollLeft !== sl0);
+                    FF.play(ffSnap, ink, raw, { scale: ink._fxScale || 1, lines: two, fade: fade, onSettle: function () { _syncCalcDrawn(); _placeInlineHint(); } });
                 });
             }).catch(function () { calcFormula.hidden = true; _fxLatex = null; _calcSyncFormulaA11y('', null); _syncCalcDrawn(); }); // [EN] offline bez cache — bez rysunku
         }
@@ -6505,6 +7207,14 @@
             var u = unit === undefined ? 'zł' : String(unit || '');
             return (v < 0 ? '− ' : '') + formatMoneyNumber(Math.abs(v)) + (u ? ' ' + u : '');
         }
+        // [EN] pasek pod wynikiem („Kroki” / „Rozpisz” / brak): na niskim telefonie zmniejsza wynik, więc zmiana paska = nowe dopasowanie
+        function _setTipClass(disp, cls) {
+            if (!disp) return;
+            var was = disp.className;
+            disp.classList.toggle('has-steps-tip', cls === 'has-steps-tip');
+            disp.classList.toggle('has-breakdown-tip', cls === 'has-breakdown-tip');
+            if (disp.className !== was) requestAnimationFrame(fitCalcDisplay);
+        }
         function renderCalcExplain(explain) {
             if (!calcExplain) return;
             var key = explain ? JSON.stringify(explain) : '';
@@ -6520,14 +7230,14 @@
             }
             if (calcExplainTip) {
                 calcExplainTip.classList.toggle('is-steps', !!_calcStepsExplain);
-                calcExplainTip.textContent = _calcStepsExplain ? 'Kroki' : 'Rozpisz';
-                calcExplainTip.setAttribute('aria-label', _calcStepsExplain ? 'Pokaż rozwiązanie krok po kroku' : 'Rozpisz wynik');
+                calcExplainTip.textContent = _calcStepsExplain ? 'Kroki' : (explain && explain.tip) || 'Rozpisz';
+                calcExplainTip.setAttribute('aria-label', _calcStepsExplain ? 'Pokaż rozwiązanie krok po kroku' : (explain && explain.tip) || 'Rozpisz wynik');
             }
             if (_calcStepsExplain) { // [EN] kroki bywają długie — szuflada zamiast dymku
                 calcExplain.hidden = true;
                 calcExplain.textContent = '';
                 if (calcExplainTip) { delete calcExplainTip.dataset.eq; calcExplainTip.hidden = false; }
-                if (disp) { disp.classList.add('has-steps-tip'); disp.classList.remove('has-breakdown-tip'); }
+                _setTipClass(disp, 'has-steps-tip');
                 _scheduleAssistLayout(true);
                 return;
             }
@@ -6537,11 +7247,11 @@
                 calcExplain.hidden = true;
                 calcExplain.textContent = '';
                 if (calcExplainTip) { calcExplainTip.hidden = true; delete calcExplainTip.dataset.eq; }
-                if (disp) { disp.classList.remove('has-steps-tip', 'has-breakdown-tip'); }
+                _setTipClass(disp, '');
                 _scheduleAssistLayout(true);
                 return;
             }
-            if (disp) { disp.classList.remove('has-steps-tip'); disp.classList.add('has-breakdown-tip'); }
+            _setTipClass(disp, 'has-breakdown-tip');
             if (hasTextRows || (explain && explain.color)) {
                 var tRows = explain.textRows || [];
                 if (calcExplainTip) {
@@ -6693,6 +7403,7 @@
             //      w linii wyniku pływa tylko znak ≈ tuż przed liczbą.
             var arr = [];
             if (calcApprox) arr.push(calcApprox);
+            if (!calcDoubtBtn.hidden) arr.push(calcDoubtBtn);
             return arr;
         }
         function renderCalcResult(prev, next, beforeMutate) {
@@ -6848,6 +7559,7 @@
             _calcHistNav.shown = null;
         }
         function handleCalcAction(action) {
+            if (_fkPop && _fkPop._doubt) _fkClosePop(); // [EN] „=” z klawiatury nie dotyka ekranu, a dymek mówi o tym, co było przed nim
             var expr = calcExpr.value;
 
             if ((action >= '0' && action <= '9') || action === '.') {
@@ -6857,11 +7569,8 @@
                     var focusedD = document.activeElement === calcExpr;
                     var sd = focusedD && calcExpr.selectionStart != null ? calcExpr.selectionStart : calcExpr.value.length;
                     var ed = focusedD && calcExpr.selectionEnd != null ? calcExpr.selectionEnd : calcExpr.value.length;
-                    if (_calcWouldExceedDigitLimit(calcExpr.value, sd, ed, action)) {
-                        var nextVal = calcExpr.value.slice(0, sd) + action + calcExpr.value.slice(ed);
-                        _calcLimitNotice(nextVal, nextVal.length > CALC_MAX_EXPR_CHARS ? 'chars' : 'digits');
-                        return;
-                    }
+                    var over = _calcExceededLimit(calcExpr.value, sd, ed, action);
+                    if (over) { _calcLimitNotice(over); return; }
                 }
                 _insertCalcExprText(action);
                 return;
@@ -6904,7 +7613,7 @@
             }
 
             if (action === 'AC') {
-                var clearedExpr = calcExpr.value;
+                var clearedExpr = calcExpr.value, clearedCarry = _carryNow(), clearedDoubt = _calcDoubt;
                 var wasResult = STATE.calc.justEvaluated;
                 var hasOsKb = document.activeElement === calcExpr && calcExpr.getAttribute('inputmode') !== 'none';
                 if (clearedExpr) _calcEditRange(0, clearedExpr.length, '');
@@ -6913,7 +7622,7 @@
                         action: 'Cofnij',
                         onAction: function() {
                             if (calcExpr.value) return; // użytkownik zaczął już nowe działanie
-                            _calcCommitValue(clearedExpr, clearedExpr.length, clearedExpr.length);
+                            _calcCommitValue(clearedExpr, clearedExpr.length, clearedExpr.length, { carry: clearedCarry, doubt: clearedDoubt });
                             liveEval();
                         }
                     });
@@ -6934,7 +7643,11 @@
 
             if (action === '=') {
                 _calcTapText = false; _calcExitPos = -1;
-                var res = evalCalcExpression(expr);
+                var res = _evalCalcField(expr), exprCarry = _carryNow(), doubt = _doubtNow();
+                var putResult = function(text, carry) {
+                    _calcCommitValue(text, text.length, text.length, { carry: carry, doubt: doubt && doubt.scan }); // [EN] wynik niepewnego odczytu jest tak samo niepewny
+                    _keepPrevLine(expr, exprCarry, doubt);
+                };
                 if (!expr.trim()) return;
                 // [EN] „=” nie czeka na przerwę w pisaniu: błąd albo brak wartości widać od razu (stan ekranika, showCalcScreen)
                 _calcHoldSkip = expr;
@@ -6955,14 +7668,14 @@
                         addHistory(compactEq(expr) + ' = ' + compactEq(res.text));
                         _stepsHistoryExpr = expr;
                     }
-                    if (res.value !== null) STATE.calc.ans = res.value;
+                    if (res.value !== null) _setAns(res.value, _ansRatio(res));
                     if (_equalsStepsOnce || (STATE.settings && STATE.settings.equalsOpensSteps)) { openStepsView(res.explain); return; }
                     // [EN] „=” jak w kalkulatorze (pomysł Mateusza 2026-11-28, v1.06.08): liczba trafia do pola i liczymy dalej;
                     //      kroki pod przyciskiem „Kroki”. Postać dokładna (1/e⁶), gdy silnik czyta ją z powrotem jako tę samą liczbę.
                     if (res.value === null || !isFinite(res.value)) { STATE.calc.justEvaluated = true; return; } // [EN] równanie, pochodna, ∞: zadanie zostaje
                     var back = _stepsResultToField(res);
                     _equalsStepsKept = { field: back, explain: res.explain };
-                    _calcCommitValue(back, back.length, back.length);
+                    putResult(back, _carryOf(back, res));
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = back;
                     STATE.calc._evalUnit = null;
@@ -6972,10 +7685,10 @@
                 }
                 // Duża liczba całkowita (BigInt) — grouped text w polu (nie surowy bigStr)
                 if (res.big) {
-                    addHistory(expr + ' = ' + res.text);
-                    STATE.calc.ans = res.bigStr;
-                    var bigField = _calcEqualsExprText(res) || res.text;
-                    _calcCommitValue(bigField, bigField.length, bigField.length);
+                    addHistory(expr + ' = ' + _histResultText(res), exprCarry, res);
+                    _setAns(res.bigStr, _ansRatio(res));
+                    var bigField = _calcFieldAfterEquals(expr, res, _calcEqualsExprText(res));
+                    putResult(bigField, _carryKept(exprCarry, expr, bigField)); // [EN] za długi wynik zostawia w polu działanie
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
                     STATE.calc._evalUnit = null;
@@ -6985,13 +7698,11 @@
                 }
                 // Wynik daty/czasu / tekst — historia + wynik w polu gdy da się go sensownie wpisać
                 if (res.text != null) {
-                    addHistory(expr + ' = ' + res.text);
-                    if (res.value !== null) STATE.calc.ans = res.value;
+                    addHistory(expr + ' = ' + res.text, exprCarry, res);
+                    if (res.value !== null) _setAns(res.value, _ansRatio(res));
                     var rawResText = String(res.text).replace(/\n/g, ' ').trim();
                     var txtAns = _calcEqualsExprText(res);
-                    if (txtAns) {
-                        _calcCommitValue(txtAns, txtAns.length, txtAns.length);
-                    }
+                    if (txtAns) putResult(txtAns, _carryOf(txtAns, res));
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
                     STATE.calc._evalUnit = null;
@@ -7000,12 +7711,10 @@
                     return;
                 }
                 if (res.value !== null) {
-                    var ansText = _calcEqualsExprText(res);
-                    addHistory(expr + ' = ' + formatCalcResult(res));
-                    STATE.calc.ans = res.value;
-                    if (ansText) {
-                        _calcCommitValue(ansText, ansText.length, ansText.length);
-                    }
+                    var ansText = _calcFieldAfterEquals(expr, res, _calcEqualsExprText(res));
+                    addHistory(expr + ' = ' + _histResultText(res), exprCarry, res);
+                    _setAns(res.value, _ansRatio(res));
+                    if (ansText) putResult(ansText, _isRoundedBig(res) ? _carryKept(exprCarry, expr, ansText) : _carryOf(ansText, res));
                     STATE.calc.justEvaluated = true;
                     STATE.calc._evalText = calcExpr.value;
                     STATE.calc._evalUnit = res.kind === 'physical' || res.kind === 'duration' ? res.unit : null;
@@ -7034,7 +7743,7 @@
             if (FK && expr.indexOf(FK.SLOT) >= 0) {
                 var nx = FK.nextSlot(expr, 0, 0, 1);
                 if (nx) { try { calcExpr.setSelectionRange(nx.selStart, nx.selEnd); } catch (e) { /* pole bez zaznaczenia */ } _kbSyncSel(); _fkRefreshFormulaSlot(); _syncCalcDrawn(); }
-                var pill = document.querySelector('.calc-incomplete-hint');
+                var pill = /** @type {HTMLElement|null} */ (document.querySelector('.calc-incomplete-hint'));
                 if (pill) { pill.classList.remove('is-nudge'); void pill.offsetWidth; pill.classList.add('is-nudge'); }
                 return;
             }
@@ -7042,14 +7751,15 @@
             if (HINT && typeof HINT.isFunctionOfX === 'function' && HINT.isFunctionOfX(expr)) {
                 var simp = null;
                 try { simp = evalCalcExpression('uprość ' + expr); } catch (e) { simp = null; }
-                var flat = function (t) { return String(t || '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, function (c) { return '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c); }).replace(/[^0-9a-ząćęłńóśźżπ]/gi, ''); };
+                var flat = function (t) { return String(t || '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, function (c) { return String('⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)); }).replace(/[^0-9a-ząćęłńóśźżπ]/gi, ''); };
                 if (simp && simp.kind === 'steps' && simp.explain && simp.text && flat(simp.text) !== flat(expr)) {
                     var cmd = 'uprość ' + expr;
                     _calcCommitValue(cmd, cmd.length, cmd.length);
                     liveEval();
                     return;
                 }
-                showToast('Wyrażenie z x nie ma jednej wartości. Dopisz „= 0”, żeby rozwiązać, albo wybierz polecenie pod wynikiem.', '');
+                showToast(HINT.functionDef(expr) ? 'To wzór funkcji, więc nie ma jednej wartości. Wybierz polecenie pod wzorem.'
+                    : 'Wyrażenie z x nie ma jednej wartości. Dopisz „= 0”, żeby rozwiązać, albo wybierz polecenie pod wynikiem.', '');
             }
         }
 
@@ -7242,7 +7952,11 @@
         function _histNormalize(item) {
             if (typeof item === 'string') return { text: item, pinned: false, ts: 0 };
             var ts = item && typeof item.ts === 'number' && isFinite(item.ts) ? item.ts : 0;
-            return { text: (item && item.text) || '', pinned: !!(item && item.pinned), ts: ts };
+            var it = { text: (item && item.text) || '', pinned: !!(item && item.pinned), ts: ts };
+            var part = _splitHistEntry(it.text), c = _CARRY.load(item && item.carry, part.expr), out = _CARRY.load(item && item.out, part.result);
+            if (c) it.carry = c;
+            if (out) it.out = out; // [EN] pełna wartość wyniku z chwili liczenia — ans, kurs i stałe mogły się potem zmienić
+            return it;
         }
         // Przypięte NIE liczą się do limitu i nigdy nie wypadają; trzymamy 50 najnowszych nieprzypiętych.
         var HISTORY_CAP = 50;
@@ -7262,6 +7976,7 @@
             var diff = Math.round((day0(now) - day0(d)) / 86400000);
             if (diff === 0) return 'Dziś';
             if (diff === 1) return 'Wczoraj';
+            /** @type {Intl.DateTimeFormatOptions} */
             var opts = { day: 'numeric', month: 'short' };
             if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
             return d.toLocaleDateString('pl-PL', opts);
@@ -7278,14 +7993,23 @@
            „30.1 = 30.1.2026 (piątek)" → klik wstawiał „30.1.2026(piątek)" i wynik „—",
            bo opisowy nawias z nazwą dnia nie jest częścią wyrażenia.
            Kolejność prób: wynik → wynik bez opisu w nawiasie → samo działanie. */
-        function _historyReusableText(resultPart, exprPart) {
-            var cands = [];
+        function _prettyExpr(s) { var FT = window.MATM0_FTREE; return FT ? FT.prettyExpr(s) : s; } // [EN] tylko do pokazania; w polu, we wpisie, przy kopiowaniu i w notatce zostaje pełny zapis
+        function _ansOf(res) { return res.big ? res.bigStr : res.value; }
+        function _historyReusableText(resultPart, exprPart, item) {
+            var cands = [], exprCarry = item.carry || null;
             function add(t) {
                 t = String(t == null ? '' : t).trim();
                 if (t && cands.indexOf(t) === -1) cands.push(t);
             }
             // Najpierw SUROWY tekst wyniku - silnik umie go odczytac, a w polu
             // wyglada tak, jak w historii („30.1.2026 (piatek)", nie „30.1.2026(piatek)").
+            // [EN] wynik za długi na pole albo przybliżony („≈”): licz dalej na samym działaniu, nie na uciętych cyfrach
+            var resTxt = String(resultPart || '').trim();
+            if (exprPart && (resTxt.length > CALC_MAX_EXPR_CHARS || resTxt.charAt(0) === '≈')) {
+                var resH = _evalWithCarry(exprCarry, exprPart, { preview: true });
+                var again = _calcFieldAfterEquals(exprPart, resH, null, exprCarry);
+                return { text: again, isResult: true, ans: _ansOf(resH), ansRatio: _ansRatio(resH), carry: _carryKept(exprCarry, exprPart, again) };
+            }
             add(resultPart);
             add(String(resultPart || '').replace(/\s*\([^)]*\)\s*$/, '')); // bez opisu w nawiasie
             add(normalizeNumberText(resultPart).replace(/\u00b2/g, '2').replace(/\u00b3/g, '3'));
@@ -7293,23 +8017,27 @@
                 try {
                     var r = evalCalcExpression(cands[i], { preview: true });
                     if (r && !r.pendingFx && (r.value !== null || r.text != null || r.big)) {
-                        return { text: cands[i], isResult: true };
+                        var c = _CARRY.load(item.out, cands[i]);
+                        return { text: cands[i], isResult: true, ans: c ? _CARRY.value(c) : _ansOf(r), ansRatio: c ? c.ratio || null : _ansRatio(r), carry: c };
                     }
                 } catch (e) { /* próbuj następnego kandydata */ }
             }
             return exprPart ? { text: exprPart, isResult: false } : null;
         }
+        // [EN] do notatki idzie pełna liczba — tam nie ma „wartości pod spodem”, a wynik ma wyjść ten sam co w historii
+        function _histFullExpr(item) { return _CARRY.apply(item.carry || null, _splitHistEntry(item.text).expr); }
         // Powtórka tego samego działania nie dubluje wpisu: nieprzypięty wraca na górę,
         // przypięty zostaje na swoim miejscu (tylko odświeża czas).
-        function addHistory(entry) {
+        function addHistory(entry, carry, res) { // [EN] carry — pełna wartość liczby z działania, które zaczęło się od wyniku; res — policzony wynik
             var now = Date.now();
-            var dup = null;
+            var dup = null, fresh = _histNormalize({ text: entry, pinned: false, ts: now, carry: carry, out: res ? _carryOf(_splitHistEntry(entry).result, res) : null });
             STATE.history.forEach(function(it) { if (!dup && it.text === entry) dup = it; });
             if (dup && dup.pinned) {
                 dup.ts = now;
+                dup.carry = fresh.carry; dup.out = fresh.out; // [EN] te same cyfry mogły powstać z innej liczby — ważne ostatnie liczenie
             } else {
                 if (dup) STATE.history.splice(STATE.history.indexOf(dup), 1);
-                STATE.history.unshift({ text: entry, pinned: false, ts: now });
+                STATE.history.unshift(fresh);
             }
             _histEnforceCap();
             saveHistory();
@@ -7363,9 +8091,24 @@
             return li;
         }
 
+        // P3: wynik dłuższy niż HIST_LONG_DIGITS cyfr w jednej linii („≈ 1,071509 · 10³⁰¹”, pod spodem „302 cyfry”). Pełna liczba
+        // zostaje w item.text, więc kopiowanie i szukanie widzą wszystkie cyfry.
+        var HIST_LONG_DIGITS = 30;
+        function _fillHistResult(el, resultPart, withCount) {
+            var sci = _NUMERIC.bigToSci(resultPart.replace(/^≈\s*/, ''), HIST_LONG_DIGITS + 1);
+            el.textContent = sci ? '≈ ' + sci.text : resultPart;
+            if (!sci) return;
+            el.classList.add('is-sci');
+            if (!withCount) return;
+            var n = sci.digits, few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+            var small = document.createElement('small');
+            small.textContent = ' ' + n + (few ? ' cyfry' : ' cyfr');
+            el.appendChild(small);
+        }
+
         function renderHistory() {
             if (typeof renderCalcTape === 'function') renderCalcTape();
-            numberFlow(historyCount, String(STATE.history.length));
+            numberFlow(historyCount, STATE.history.length > 99 ? '99+' : String(STATE.history.length));
             // „Wyczyść" nieaktywne, gdy nie ma czego czyścić (puste albo same przypięte).
             if (clearHistoryBtn) clearHistoryBtn.disabled = !STATE.history.some(function(it) { return !it.pinned; });
             historyList.replaceChildren();
@@ -7379,7 +8122,7 @@
             var ordered = pinned.concat(rest);
             // „zlot” znajduje „złoty” — porównanie bez polskich znaków (K20).
             var q = _plFold(_historyQuery || '');
-            if (q) ordered = ordered.filter(function(it) { return _plFold(it.text).indexOf(q) !== -1; });
+            if (q) ordered = ordered.filter(function(it) { return _plFold(it.text).indexOf(q) !== -1 || _plFold(_prettyExpr(it.text)).indexOf(q) !== -1; });
             if (ordered.length === 0) {
                 historyList.appendChild(_histEmptyState('i-search', 'Brak wyników dla „' + _historyQuery + '”'));
                 return;
@@ -7393,7 +8136,7 @@
                     if (!only) historyList.appendChild(_histGroupHeader(group));
                     lastGroup = group;
                 }
-                var li = document.createElement('li');
+                var li = /** @type {HTMLLIElement & {_swipeHandled?: boolean, _swipeJustOpened?: number}} */ (document.createElement('li'));
                 li.className = 'history-item' + (item.pinned ? ' is-pinned' : '');
                 var parts = item.text.split(' = ');
                 var exprPart = parts[0] || item.text;
@@ -7405,10 +8148,10 @@
                 // [EN] Safe DOM creation — no innerHTML, no XSS
                 var spanExpr = document.createElement('span');
                 spanExpr.className = 'expr';
-                spanExpr.textContent = exprPart;
+                spanExpr.textContent = _prettyExpr(exprPart);
                 var spanResult = document.createElement('span');
                 spanResult.className = 'result';
-                spanResult.textContent = resultPart;
+                _fillHistResult(spanResult, resultPart, true);
                 // [EN] Wiersz historii ma DWIE polowy i kazda robi co innego:
                 // dotkniesz dzialania - wraca to, co bylo WPISANE (mozna poprawic i policzyc
                 // jeszcze raz); dotkniesz wyniku - wraca WYNIK (liczysz dalej).
@@ -7417,13 +8160,13 @@
                     spanExpr.setAttribute('data-hint', 'Wróć do tego działania');
                     spanExpr.setAttribute('role', 'button');
                     spanExpr.setAttribute('tabindex', '0');
-                    spanExpr.setAttribute('aria-label', 'Przywróć działanie: ' + exprPart);
+                    spanExpr.setAttribute('aria-label', 'Przywróć działanie: ' + spanExpr.textContent);
                 }
                 if (resultPart) {
                     spanResult.setAttribute('data-hint', 'Licz dalej na tym wyniku');
                     spanResult.setAttribute('role', 'button');
                     spanResult.setAttribute('tabindex', '0');
-                    spanResult.setAttribute('aria-label', 'Użyj wyniku: ' + resultPart);
+                    spanResult.setAttribute('aria-label', 'Użyj wyniku: ' + spanResult.textContent);
                 }
 
                 // Akcje pozycji: przypnij + kopiuj. stopPropagation, by nie odpalić reuse na klik wiersza.
@@ -7462,7 +8205,7 @@
                 npBtn.setAttribute('aria-label', 'Wyślij do notatnika');
                 npBtn.addEventListener('click', function(e) {
                     e.stopPropagation();
-                    appendToNotepad(exprPart.trim(), { open: true, focus: true });
+                    appendToNotepad(_histFullExpr(item).trim(), { open: true, focus: true });
                 });
                 actions.appendChild(pinBtn);
                 actions.appendChild(copyBtn);
@@ -7518,25 +8261,9 @@
                         return;
                     }
                     // [EN] Klik w lewa polowe = wroc do DZIALANIA, w prawa = uzyj WYNIKU.
-                    var onExpr = !!(e && e.target && e.target.closest && e.target.closest('.expr'));
-                    var reuse = (onExpr && exprPart)
-                        ? { text: exprPart, isResult: false }
-                        : _historyReusableText(resultPart, exprPart);
+                    var onExpr = !!(e && e.target && (/** @type {Element} */ (e.target)).closest('.expr'));
+                    var reuse = _reuseHistoryPart(exprPart, resultPart, onExpr, item);
                     if (reuse) {
-                        var reusedNorm = reuse.text;
-                        _calcCommitValue(reusedNorm, reusedNorm.length, reusedNorm.length);
-                        STATE.calc.justEvaluated = !!reuse.isResult;
-                        if (reuse.isResult) {
-                            var reusedNum = parseFloat(reusedNorm);
-                            // Duża liczba całkowita: trzymaj dokładny string (nie float, by nie zgubić cyfr).
-                            if (/^-?\d+$/.test(reusedNorm) && reusedNorm.replace('-', '').length > 15) {
-                                STATE.calc.ans = reusedNorm;
-                            } else if (isFinite(reusedNum)) {
-                                STATE.calc.ans = reusedNum;
-                            }
-                        }
-                        calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length);
-                        liveEval();
                         switchTab('calculator');
                         closeHistoryDrawer();
                         showToast(reuse.isResult ? 'Przywrócono wynik' : 'Przywrócono działanie', 'success');
@@ -7568,7 +8295,7 @@
                 }, 'Wpis historii');
                 // Połówki mają role=button — Enter/spacja działa jak klik; Delete usuwa wpis.
                 content.addEventListener('keydown', function(e) {
-                    var half = e.target.closest && e.target.closest('.expr, .result');
+                    var half = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('.expr, .result'));
                     if (half && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); half.click(); }
                     else if (_isDeleteKey(e)) { e.preventDefault(); _histDeleteWithUndo(item, true); }
                 });
@@ -7845,7 +8572,10 @@
         if (historyBackdrop) historyBackdrop.addEventListener('click', closeHistoryDrawer);
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape' && document.body.classList.contains('history-open')) {
+                e.preventDefault();
                 closeHistoryDrawer();
+                e.stopImmediatePropagation();
+                return;
             }
             if (e.key === 'Escape' && document.body.classList.contains('help-open')) {
                 e.preventDefault();
@@ -8083,7 +8813,7 @@
             return _warsztatApi;
         }
 
-        var _HELP_DRAWER_TITLES = { calculator: 'Instrukcja — kalkulator', notepad: 'Instrukcja — notatnik', komenda: 'Instrukcja — komenda', graph: 'Instrukcja — komenda' };
+        var _HELP_DRAWER_TITLES = { calculator: 'Instrukcja — kalkulator', notepad: 'Instrukcja — notatnik', komenda: 'Instrukcja — wykresy i komendy', graph: 'Instrukcja — wykresy i komendy' };
 
         function openCommandHelp() {
             _resetStepsDrawerContent(); // [EN] instrukcja, nie kroki (zamknięcie kroków przełącza treść dopiero po zjeździe)
@@ -8093,7 +8823,7 @@
             if (commandHelpDrawer) commandHelpDrawer.setAttribute('aria-hidden', 'false');
             if (commandHelpTitle) commandHelpTitle.textContent = _HELP_DRAWER_TITLES[activeCommandTarget] || 'Instrukcja';
 
-            document.querySelectorAll('.help-section').forEach(function(section) {
+            document.querySelectorAll('.help-section').forEach(function(/** @type {HTMLElement} */ section) {
                 var type = section.getAttribute('data-help');
                 var visible;
                 if (activeCommandTarget === 'komenda') {
@@ -8496,7 +9226,7 @@
         function hbTry(id) {
             var g = window.MATM0_HANDBOOK.get(id);
             if (!g || !calcExpr) return;
-            _calcCommitValue(g.entry.try, g.entry.try.length, g.entry.try.length);
+            _calcCommitValue(g.entry.try, g.entry.try.length, g.entry.try.length, { doubt: null });
             liveEval();
             switchTab('calculator');
             _syncBottomNav();
@@ -8765,10 +9495,10 @@
             }
             _helpSecs = [];
             var keys = [], labels = {}, seenTitle = {};
-            document.querySelectorAll('.help-section').forEach(function(hs) {
+            document.querySelectorAll('.help-section').forEach(function(/** @type {HTMLElement} */ hs) {
                 if (hs.style.display === 'none') return;
                 var type = hs.getAttribute('data-help');
-                hs.querySelectorAll(':scope > section').forEach(function(sec) {
+                hs.querySelectorAll(':scope > section').forEach(function(/** @type {HTMLElement} */ sec) {
                     var h = sec.querySelector('h4'), title = h ? h.textContent : '';
                     var key = sec.dataset.group || (type + '|' + title), label = sec.dataset.group || title;
                     if (!sec.dataset.group && seenTitle[title] && seenTitle[title] !== type) label = title + (type === 'graph' ? ' · wykresy' : ' · inżynieria');
@@ -8844,9 +9574,9 @@
                 s.el.hidden = !inView || (searching && !hits);
             });
             var startShown = !searching && _helpView === 'start';
-            document.querySelectorAll('.help-start, .help-legend').forEach(function(el) { el.hidden = !startShown; });
+            document.querySelectorAll('.help-start, .help-legend').forEach(function(/** @type {HTMLElement} */ el) { el.hidden = !startShown; });
             var bar = document.getElementById('helpChips');
-            if (bar) bar.querySelectorAll('.help-chip').forEach(function(b) {
+            if (bar) bar.querySelectorAll('.help-chip').forEach(function(/** @type {HTMLElement} */ b) {
                 b.setAttribute('aria-pressed', String(b.dataset.go === _helpView));
                 var n = b.dataset.go === 'start' ? Object.keys(counts).reduce(function(a, k) { return a + counts[k]; }, 0) : (counts[b.dataset.go] || 0);
                 b.querySelector('.help-chip-n').textContent = searching ? String(n) : '';
@@ -8936,7 +9666,7 @@
                 missingSection.appendChild(missingTitle);
                 var intro = document.createElement('p');
                 intro.className = 'parser-gap-note';
-                intro.textContent = 'Polecenia działające w Komendzie, poza główną listą powyżej.';
+                intro.textContent = 'Polecenia działające w zakładce „Wykresy i komendy”, poza główną listą powyżej.';
                 missingSection.appendChild(intro);
                 allMissing.forEach(function(item) {
                     missingSection.appendChild(createHelpCommandRow(item));
@@ -8974,7 +9704,7 @@
 
             var helpContent = document.querySelector('.command-help-content');
             if (helpContent) helpContent.addEventListener('click', function(e) {
-                var go = e.target.closest('[data-go]');
+                var go = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('[data-go]'));
                 if (go && helpContent.contains(go)) {
                     _helpView = go.dataset.go;
                     if (go.classList.contains('help-card-title') || go.classList.contains('help-card-all')) {
@@ -8987,7 +9717,7 @@
                     helpContent.scrollTop = 0;
                     return;
                 }
-                var item = e.target.closest('.help-command');
+                var item = (/** @type {Element} */ (e.target)).closest('.help-command');
                 if (!item || !helpContent.contains(item)) return;
                 (function() {
 
@@ -9003,7 +9733,7 @@
 
                     } else if (activeCommandTarget === 'calculator') {
 
-                        _calcCommitValue(command, command.length, command.length);
+                        _calcCommitValue(command, command.length, command.length, { doubt: null });
                         liveEval();
                         switchTab('calculator');
 
@@ -9021,9 +9751,9 @@
                 })();
 
             });
-            helpContent.addEventListener('keydown', function(e) {
+            helpContent.addEventListener('keydown', function(/** @type {KeyboardEvent} */ e) {
                 if (e.key !== 'Enter' && e.key !== ' ') return;
-                var item = e.target.closest('.help-command[data-command]');
+                var item = /** @type {HTMLElement|null} */ ((/** @type {Element} */ (e.target)).closest('.help-command[data-command]'));
                 if (!item || !helpContent.contains(item)) return;
                 e.preventDefault();
                 item.click();
@@ -9171,7 +9901,7 @@
         }
         function _syncCalcLayoutToggles() {
             var on = _calcSentence();
-            document.querySelectorAll('.calc-layout-toggle').forEach(function(b) {
+            document.querySelectorAll('.calc-layout-toggle').forEach(function(/** @type {HTMLElement} */ b) {
                 var icon = on ? 'keypad' : 'text-cursor';
                 var label = on ? 'Klawisze' : (b.classList.contains('calc-layout-toggle--tools') ? 'Zdanie' : 'Tryb zdania');
                 b.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="#i-' + icon + '"/></svg><span>' + label + '</span>';
@@ -9218,16 +9948,13 @@
             var parts = String(text || '').split(' = ');
             return { expr: parts[0] || '', result: parts.length > 1 ? parts.slice(1).join(' = ') : '' };
         }
-        function _reuseHistoryPart(exprPart, resultPart, onExpr) {
-            var reuse = (onExpr && exprPart) ? { text: exprPart, isResult: false } : _historyReusableText(resultPart, exprPart);
+        function _reuseHistoryPart(exprPart, resultPart, onExpr, item) {
+            var reuse = (onExpr && exprPart) ? { text: exprPart, isResult: false } : _historyReusableText(resultPart, exprPart, item);
             if (!reuse) return false;
-            _calcCommitValue(reuse.text, reuse.text.length, reuse.text.length);
+            _calcPrev = null; // [EN] inny wpis z tym samym wynikiem to już inne działanie
+            _calcCommitValue(reuse.text, reuse.text.length, reuse.text.length, { carry: reuse.isResult ? reuse.carry : _CARRY.load(item.carry, reuse.text), doubt: null });
             STATE.calc.justEvaluated = !!reuse.isResult;
-            if (reuse.isResult) {
-                var n = parseFloat(reuse.text);
-                if (/^-?\d+$/.test(reuse.text) && reuse.text.replace('-', '').length > 15) STATE.calc.ans = reuse.text;
-                else if (isFinite(n)) STATE.calc.ans = n;
-            }
+            if (reuse.isResult && reuse.ans != null) _setAns(reuse.ans, reuse.ansRatio); // [EN] z silnika: parseFloat(„1 267 650…”) dawał 1
             try { calcExpr.setSelectionRange(calcExpr.value.length, calcExpr.value.length); } catch (e) {}
             liveEval();
             return reuse;
@@ -9257,15 +9984,15 @@
                 var be = document.createElement('button');
                 be.type = 'button';
                 be.className = 'calc-tape-expr';
-                be.textContent = p.expr;
-                be.setAttribute('aria-label', 'Wróć do działania: ' + p.expr);
-                be.addEventListener('click', function() { _reuseHistoryPart(p.expr, p.result, true); });
+                be.textContent = _prettyExpr(p.expr);
+                be.setAttribute('aria-label', 'Wróć do działania: ' + be.textContent);
+                be.addEventListener('click', function() { _reuseHistoryPart(p.expr, p.result, true, item); });
                 var br = document.createElement('button');
                 br.type = 'button';
                 br.className = 'calc-tape-res';
-                br.textContent = p.result;
-                br.setAttribute('aria-label', 'Użyj wyniku: ' + p.result);
-                br.addEventListener('click', function() { _reuseHistoryPart(p.expr, p.result, false); });
+                _fillHistResult(br, p.result, false);
+                br.setAttribute('aria-label', 'Użyj wyniku: ' + br.textContent);
+                br.addEventListener('click', function() { _reuseHistoryPart(p.expr, p.result, false, item); });
                 row.appendChild(be);
                 row.appendChild(br);
                 frag.appendChild(row);
@@ -9277,7 +10004,7 @@
         }
         function saveTapeAsNote() {
             var recent = STATE.history.slice(0, CALC_TAPE_MAX).reverse();
-            var lines = recent.map(function(it) { return _splitHistEntry(it.text).expr; }).filter(Boolean);
+            var lines = recent.map(_histFullExpr).filter(Boolean);
             if (!lines.length) return;
             var d = new Date();
             var pad = function(n) { return (n < 10 ? '0' : '') + n; };
@@ -9297,10 +10024,10 @@
             var notesOpen = document.body.classList.contains('notepad-open');
             var which = notesOpen ? 'notes' : (tab === 'calculator' ? 'calc' : 'tools');
             // Bez górnych zakładek (telefon) podtytuł nagłówka mówi, gdzie jesteś.
-            var sub = document.querySelector('.app-header .subtitle');
+            var sub = /** @type {HTMLElement|null} */ (document.querySelector('.app-header .subtitle'));
             if (sub) {
                 if (!sub.dataset.tagline) sub.dataset.tagline = sub.textContent;
-                var names = { komenda: 'Komenda · wykresy i podziały', warsztat: 'Warsztat · przeliczniki', constants: 'Moje stałe · wartości i jednostki', podrecznik: 'Podręcznik · wzory i działy' };
+                var names = { komenda: 'Wykresy i komendy', warsztat: 'Warsztat · przeliczniki', constants: 'Moje stałe · wartości i jednostki', podrecznik: 'Podręcznik · wzory i działy' };
                 sub.textContent = (window.innerWidth < 640 && names[tab]) ? names[tab] : sub.dataset.tagline;
             }
             bottomNav.querySelectorAll('.bottom-nav-btn').forEach(function(b) {
@@ -9361,7 +10088,7 @@
         }
         document.addEventListener('pointerdown', function(e) {
             if (!toolsSheet || toolsSheet.hidden) return;
-            if (e.target.closest('#toolsSheet, #bottomNav')) return;
+            if ((/** @type {Element} */ (e.target)).closest('#toolsSheet, #bottomNav')) return;
             closeToolsSheet();
         }, true);
         document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeToolsSheet(); });
@@ -9494,7 +10221,7 @@
                 chip.addEventListener('click', function() {
                     var expr = chip.getAttribute('data-expr') || '';
                     if (!expr) return;
-                    _calcCommitValue(expr, expr.length, expr.length);
+                    _calcCommitValue(expr, expr.length, expr.length, { doubt: null });
                     STATE.calc.justEvaluated = false;
                     liveEval();
                     calcExpr.focus();
@@ -9604,12 +10331,12 @@
                     var uEdit = document.createElement('button');
                     uEdit.type = 'button';
                     uEdit.className = 'btn btn-sm btn-secondary edit-const';
-                    uEdit.setAttribute('data-idx', idx);
+                    uEdit.setAttribute('data-idx', String(idx));
                     uEdit.appendChild(_uiIcon('i-edit')); uEdit.setAttribute('aria-label', 'Edytuj jednostkę');
                     var uDel = document.createElement('button');
                     uDel.type = 'button';
                     uDel.className = 'btn btn-sm btn-danger del-const';
-                    uDel.setAttribute('data-idx', idx);
+                    uDel.setAttribute('data-idx', String(idx));
                     uDel.appendChild(_uiIcon('i-trash')); uDel.setAttribute('aria-label', 'Usuń jednostkę');
                     uActions.appendChild(uEdit);
                     uActions.appendChild(uDel);
@@ -9642,18 +10369,18 @@
                 var useBtn = document.createElement('button');
                 useBtn.type = 'button';
                 useBtn.className = 'btn btn-sm btn-primary use-const';
-                useBtn.setAttribute('data-idx', idx);
+                useBtn.setAttribute('data-idx', String(idx));
                 useBtn.textContent = 'Użyj';
                 var editBtn = document.createElement('button');
                 editBtn.type = 'button';
                 editBtn.className = 'btn btn-sm btn-secondary edit-const';
-                editBtn.setAttribute('data-idx', idx);
+                editBtn.setAttribute('data-idx', String(idx));
                 editBtn.appendChild(_uiIcon('i-edit')); editBtn.setAttribute('aria-label', 'Edytuj stałą');
                 editBtn.title = 'Edytuj stałą';
                 var delBtn = document.createElement('button');
                 delBtn.type = 'button';
                 delBtn.className = 'btn btn-sm btn-danger del-const';
-                delBtn.setAttribute('data-idx', idx);
+                delBtn.setAttribute('data-idx', String(idx));
                 delBtn.appendChild(_uiIcon('i-trash')); delBtn.setAttribute('aria-label', 'Usuń stałą');
                 actionsDiv.appendChild(useBtn);
                 actionsDiv.appendChild(editBtn);
@@ -9763,7 +10490,7 @@
                             // Stała-FUNKCJA → wstaw „nazwa(" do kalkulatora, kursor w nawiasie (podaj x).
                             if (_isFuncConst(c)) {
                                 var insF = c.name + '(';
-                                _calcCommitValue(insF, insF.length, insF.length);
+                                _calcCommitValue(insF, insF.length, insF.length, { doubt: null });
                                 switchTab('calculator');
                                 calcExpr.focus();
                                 calcExpr.setSelectionRange(insF.length, insF.length);
@@ -9789,7 +10516,7 @@
                             if (isOpConst || mult === 1) { insert = c.name; toastVal = isFinite(nv) ? formatNum(nv) : c.name; }
                             else if (isFinite(nv)) { insert = String(nv * mult); toastVal = formatNum(nv * mult); }
                             else { insert = String(mult) + '*' + c.name; toastVal = insert; }
-                            _calcCommitValue(insert, insert.length, insert.length);
+                            _calcCommitValue(insert, insert.length, insert.length, { doubt: null });
                             liveEval();
                             switchTab('calculator');
                             showToast('' + c.name + ' × ' + mult + ' = ' + toastVal, 'success');
@@ -9892,42 +10619,45 @@
         /* ============================================================
            [EN] Keyboard Support for Calculator
            ============================================================ */
+        // [EN] Esc zamyka to, co leży nad kalkulatorem, i nic więcej. Stan zapisujemy w fazie „capture”, bo warstwa zamyka się
+        //      własnym nasłuchem, zanim klawisz dojdzie tutaj — wtedy wyglądało, jakby nic nie było otwarte, i Esc kasował działanie.
+        var _escHadLayer = false;
+        function _layerOverCalc() {
+            var bc = document.body.classList;
+            return bc.contains('settings-open') || bc.contains('help-open') || bc.contains('history-open') || bc.contains('notepad-open') ||
+                !!(_itemMenu && !_itemMenu.hidden) || !!(_calcCopyMenu && !_calcCopyMenu.hidden) || !!_fkPop ||
+                !!(toolsSheet && !toolsSheet.hidden) || !!(calcExprAC && calcExprAC.classList.contains('open')) ||
+                !!document.querySelector('dialog[open]');
+        }
+        document.addEventListener('keydown', function(e) { _escHadLayer = e.key === 'Escape' && _layerOverCalc(); }, true);
         document.addEventListener('keydown', function(e) {
             if (STATE.activeTab !== 'calculator') return;
+            var el = /** @type {HTMLElement} */ (e.target);
             // [EN] Ignore if user is typing in an input
-            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable) return;
+            if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable) return;
             // Otwarte okno (⚙️, ściąga, historia, notatnik, menu, natywny <dialog> np. Skaner) ma własne klawisze;
             // Esc zamykał okno i jednocześnie czyścił działanie.
-            var bc = document.body.classList;
-            if (bc.contains('settings-open') || bc.contains('help-open') || bc.contains('history-open') || bc.contains('notepad-open') ||
-                (_itemMenu && !_itemMenu.hidden) || (_calcCopyMenu && !_calcCopyMenu.hidden) ||
-                document.querySelector('dialog[open]')) return;
+            if (_escHadLayer || _layerOverCalc()) return;
             // ⌘/Ctrl+Z i Shift+⌘/Ctrl+Z działają też po klikaniu klawiszy ekranowych (bez fokusu na #calcExpr).
             if ((e.metaKey || e.ctrlKey) && !e.altKey) {
                 var kl = (e.key || '').toLowerCase();
                 if (kl === 'z' && !e.shiftKey) { if (_calcApplyUndo(false)) e.preventDefault(); return; }
                 if ((kl === 'z' && e.shiftKey) || (kl === 'y' && !e.shiftKey)) { if (_calcApplyUndo(true)) e.preventDefault(); return; }
             }
-            // Skróty z modyfikatorem (⌘C, Ctrl+R…) nie są klawiszami kalkulatora — „c” z ⌘ robiło AC.
-            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            // Skróty z modyfikatorem (⌘C, Ctrl+R…) nie są pisaniem. Wyjątek: „zł” — polskie litery to Alt (Mac) albo AltGr (Windows).
+            var typedWithAlt = e.altKey && !e.metaKey && (!e.ctrlKey || e.getModifierState('AltGraph')) && /^[ąćęłńóśźż€]$/i.test(e.key);
+            if ((e.metaKey || e.ctrlKey || e.altKey) && !typedWithAlt) return;
             // Enter/spacja na przycisku poza padem (⚙️, Historia, Ściąga…) mają go nacisnąć,
             // a nie liczyć „=”. Przycisk padu z fokusem dalej działa jak klawiatura kalkulatora.
-            if ((e.key === 'Enter' || e.key === ' ') && e.target.closest &&
-                e.target.closest('button, a[href], [role="button"], [role="menuitem"], [role="tab"]') &&
-                !e.target.closest('#calcGrid')) return;
+            if ((e.key === 'Enter' || e.key === ' ') && el.closest &&
+                el.closest('button, a[href], [role="button"], [role="menuitem"], [role="tab"]') &&
+                !el.closest('#calcGrid')) return;
 
             var key = e.key;
-            if (key >= '0' && key <= '9') { handleCalcAction(key); return; }
-            if (key === '.') { handleCalcAction('.'); return; }
-            if (key === '+') { handleCalcAction('+'); e.preventDefault(); return; }
-            if (key === '-') { handleCalcAction('−'); e.preventDefault(); return; }
-            if (key === '*') { handleCalcAction('×'); e.preventDefault(); return; }
-            if (key === '/') { handleCalcAction('÷'); e.preventDefault(); return; }
             if (key === 'Enter') { handleCalcAction('='); e.preventDefault(); return; }
-            if (key === '=') { _insertCalcExprText('='); e.preventDefault(); return; } // [EN] klawiatura — wpisz =, nie evaluate
-            if (key === 'Escape' || key === 'c' || key === 'C') { handleCalcAction('AC'); return; }
+            if (key === 'Escape') { handleCalcAction('AC'); return; }
             if (key === 'Backspace') { handleCalcAction('⌫'); e.preventDefault(); return; }
-            if (key === '%') { handleCalcAction('%'); return; }
+            if (key.length === 1 && !e.defaultPrevented) _calcTypeIntoField(key);
         });
 
         /* ============================================================
@@ -10040,6 +10770,7 @@
             updateBanner.setAttribute('aria-hidden', 'true'); updateBanner.inert = true; // ukryte = poza Tabem i czytnikiem
             swSoftUpdateVersion = null;
         }
+        /** @returns {Promise<any>} */
         function purgeAppCaches() { // [EN] wyczyść Cache Storage przed przeładowaniem po update (model OCR zostaje)
             if (!('caches' in window)) return Promise.resolve();
             return caches.keys().then(function(keys) {
@@ -10063,6 +10794,7 @@
                 });
             });
         }
+        /** @returns {Promise<any>} */
         function unregisterAllServiceWorkers() {
             if (!('serviceWorker' in navigator)) return Promise.resolve();
             return navigator.serviceWorker.getRegistrations().then(function(regs) {
@@ -10079,10 +10811,11 @@
             var qs = params.toString();
             window.location.replace(path + (qs ? '?' + qs : '') + hash);
         }
+        var _hardRefreshBusy = false;
         function forceHardCacheRefresh(opts) { // [EN] przycisk odśwież — pełne czyszczenie SW + cache + reload
             opts = opts || {};
-            if (forceHardCacheRefresh._busy) return;
-            forceHardCacheRefresh._busy = true;
+            if (_hardRefreshBusy) return;
+            _hardRefreshBusy = true;
             var btn = cacheRefreshBtn;
             if (btn && !opts.silent) btn.classList.add('spinning');
             swRefreshing = true;
@@ -10236,23 +10969,73 @@
            i widok wracał do kalkulatora. Zapis przy ukryciu strony, odczyt przy starcie;
            starsza niż doba sesja jest pomijana (wczorajsze działanie już nikomu nie pomaga). */
         var SESSION_MAX_AGE = 24 * 3600 * 1000;
+        var SESSION_MAX_TRIES = 2;
+        // Odtwarzanie idzie na raty (Warsztat w bezczynności, notatnik po starcie). Czego jeszcze nie nałożono, to zapis przepisuje bez zmian.
+        var _wsSaved = null, _notesSaved = false;
+        var _sesRaw = null;    // odtwarzany zapis: gdy coś rzuci błędem, idzie do kopii _corrupt
+        var _sesTries = 0;     // nieudane starty przed tym
+        var _sesLocked = false; // kopia się nie zmieściła: nie nadpisuj jedynego egzemplarza
+        function _setSessionTries(n) {
+            try { if (n) localStorage.setItem(STORAGE_KEYS.sessionTry, String(n)); else localStorage.removeItem(STORAGE_KEYS.sessionTry); } catch (e) {}
+        }
+        function _sessionSettled() {
+            if (_wsSaved || _notesSaved) { setTimeout(_sessionSettled, 1000); return; } // jeszcze nie wszystko nałożone
+            _sesRaw = null;
+            _setSessionTries(0);
+        }
+        /** Zapis, który psuje odtwarzanie, próbujemy tylko raz: idzie do kopii, a apka dalej zapisuje bieżący stan. */
+        function _sessionFailed(e) {
+            console.warn('[EN] session restore failed:', e);
+            _wsSaved = null; _notesSaved = false;
+            if (_sesRaw) _sessionSetAside(_sesRaw);
+            _sesRaw = null;
+        }
+        function _sessionSetAside(raw) {
+            try { _keepCorrupt(STORAGE_KEYS.session, raw); } catch (e) { _sesLocked = true; return; } // zostaje oryginał i licznik
+            try { localStorage.removeItem(STORAGE_KEYS.session); } catch (e) {}
+            _setSessionTries(0);
+        }
         function saveSession() {
+            if (_sesLocked) return;
+            _setSessionTries(_wsSaved || _notesSaved ? _sesTries : 0); // strona działa, skoro doszła tutaj: ten start się nie liczy
             try {
+                var np = _getNotepadUI();
                 localStorage.setItem(STORAGE_KEYS.session, JSON.stringify({
                     expr: calcExpr ? calcExpr.value : '',
+                    carry: _carryNow(),
+                    doubt: _calcDoubt && !_calcDoubt.scan.ok ? { read: _calcDoubt.read, why: _calcDoubt.scan.why } : null,
                     graphCmd: graphCommand ? graphCommand.value : '',
                     tab: STATE.activeTab || 'calculator',
-                    notes: document.body.classList.contains('notepad-open'),
+                    notes: _notesSaved || document.body.classList.contains('notepad-open'),
+                    npScroll: np ? np.getScroll() : null,
+                    ws: _wsSaved || (_warsztatApi ? _warsztatApi.getState() : null),
                     ts: Date.now(),
                 }));
             } catch (e) {}
         }
+        /* Bezpiecznik: zapis, który wiesza albo wywraca start, odtwarzałby się w kółko. Licznik rośnie przed odtworzeniem
+           i znika, gdy strona przeżyje 3 s z całym zapisem; po SESSION_MAX_TRIES nieudanych startach sesja idzie do kopii _corrupt. */
+        function _sessionLoops() {
+            var raw = localStorage.getItem(STORAGE_KEYS.session);
+            if (!raw) return false;
+            _sesTries = Number(localStorage.getItem(STORAGE_KEYS.sessionTry)) || 0;
+            if (_sesTries >= SESSION_MAX_TRIES) { _sessionSetAside(raw); return true; }
+            _sesRaw = raw;
+            _setSessionTries(_sesTries + 1);
+            setTimeout(_sessionSettled, 3000);
+            return false;
+        }
         function restoreSession() {
             var ses = null;
+            try { if (_sessionLoops()) return; } catch (e) {}
             try { ses = JSON.parse(localStorage.getItem(STORAGE_KEYS.session) || 'null'); } catch (e) {}
-            if (!ses || typeof ses !== 'object' || !(Date.now() - (ses.ts || 0) < SESSION_MAX_AGE)) return;
+            var age = ses && typeof ses === 'object' ? Date.now() - Number(ses.ts) : NaN;
+            if (!(age >= 0 && age < SESSION_MAX_AGE)) return;
             if (typeof ses.expr === 'string' && ses.expr && calcExpr && !calcExpr.value) {
                 calcExpr.value = ses.expr.slice(0, 2000);
+                _calcCarry = _CARRY.load(ses.carry, calcExpr.value);
+                var sd = ses.doubt;
+                _calcDoubt = sd && typeof sd.why === 'string' && typeof sd.read === 'string' ? { read: sd.read, scan: { why: sd.why.slice(0, 200), ok: false, photo: null } } : null; // [EN] zdjęcie żyje tylko do zamknięcia aplikacji
                 _calcUndoSync({ reset: true });
                 liveEval();
             }
@@ -10260,8 +11043,15 @@
                 graphCommand.value = ses.graphCmd.slice(0, 2000);
                 if (typeof updateGraphCmdBadge === 'function') updateGraphCmdBadge(graphCommand.value.trim());
             }
-            if (ses.tab && ses.tab !== 'calculator' && panels[ses.tab]) switchTab(ses.tab);
-            if (ses.notes) setTimeout(function() { if (!document.body.classList.contains('notepad-open')) openNotepad(); }, 0);
+            _wsSaved = ses.ws || null; // przed switchTab: wejście w inną zakładkę od razu uruchamia initWarsztat
+            var np = _getNotepadUI();
+            if (np) np.restoreScroll(ses.npScroll);
+            if (ses.tab && ses.tab !== 'calculator' && Object.prototype.hasOwnProperty.call(panels, ses.tab)) switchTab(ses.tab);
+            _notesSaved = !!ses.notes;
+            if (_notesSaved) setTimeout(function() {
+                if (!_notesSaved) return; // odtwarzanie padło po drodze
+                try { if (!document.body.classList.contains('notepad-open')) openNotepad(); _notesSaved = false; } catch (e) { _sessionFailed(e); }
+            }, 0);
         }
         document.addEventListener('visibilitychange', function() {
             if (document.visibilityState === 'hidden') {
@@ -10563,12 +11353,54 @@
                 }, function() { showToast('Nie udało się usunąć modelu', 'error'); });
             });
         }
+        // Skróty do działów w Ustawieniach: przyciski powstają z nagłówków w treści, więc nazwy zawsze są te same.
+        var _setNav = document.getElementById('settingsNav');
+        var _setHeads = _setNav ? Array.from(settingsModal.querySelectorAll('.settings-section')) : []; // [EN] bez rzędu (starszy HTML z pamięci service workera) aplikacja ma wstać normalnie
+        var _setNow = -1, _setTapped = false; // po stuknięciu podświetlenie stoi na wybranym dziale, aż człowiek sam przewinie
+        function _setNavShow(b) {
+            _setNav.scrollTo({ left: b.offsetLeft - (_setNav.clientWidth - b.offsetWidth) / 2, behavior: _smoothOrAuto() });
+        }
+        function _setNavMark(i) {
+            if (i === _setNow) return;
+            _setNow = i;
+            Array.from(_setNav.children).forEach(function(b, k) { if (k === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+            _setNavShow(_setNav.children[i]);
+        }
+        function _setNavSync() {
+            if (!_setNav) return;
+            var head = _setNav.parentElement.offsetHeight, view = settingsModal.clientHeight - head;
+            settingsModal.style.scrollPaddingTop = head + 'px'; // Tab też nie chowa pola pod rzędem
+            if (_setTapped) return;
+            // Linia czytania zjeżdża na dół okna na ostatnim ekranie, więc krótkie działy z końca też się podświetlą.
+            var left = settingsModal.scrollHeight - settingsModal.clientHeight - settingsModal.scrollTop;
+            var line = settingsModal.scrollTop + head + 24 + Math.max(0, view - 24 - left), i = 0;
+            _setHeads.forEach(function(h, k) { if (h.offsetTop <= line) i = k; });
+            _setNavMark(i);
+        }
+        _setHeads.forEach(function(h, i) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'settings-nav-btn';
+            b.textContent = h.textContent;
+            b.addEventListener('click', function() {
+                _setTapped = true;
+                _setNavMark(i);
+                settingsModal.scrollTo({ top: h.offsetTop - _setNav.parentElement.offsetHeight - 12, behavior: _isReducedMotion() ? 'auto' : 'smooth' });
+            });
+            // Tab: przeglądarka dosuwa rząd tylko częściowo. Mysz i palec pomijamy, bo rząd uciekłby spod stuknięcia.
+            b.addEventListener('focus', function() { if (b.matches(':focus-visible')) requestAnimationFrame(function() { _setNavShow(b); }); });
+            _setNav.appendChild(b);
+        });
+        settingsModal.addEventListener('scroll', _setNavSync, { passive: true });
+        ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(function(t) {
+            settingsModal.addEventListener(t, function(e) { if (t === 'wheel' || t === 'touchmove' || !_setNav || !_setNav.contains(e.target)) _setTapped = false; }, { passive: true });
+        });
         function openSettings() {
             buildCurrencyOptions();
             syncUnitProfileSelect();
             buildUnitOptions();
             // Zaznacz aktualny silnik.
-            var radios = document.querySelectorAll('#settingFxEngine input[name="fxEngine"]');
+            var radios = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#settingFxEngine input[name="fxEngine"]'));
             radios.forEach(function(r) { r.checked = (r.value === STATE.settings.fxEngine); });
             syncFxBackupRow();
             if (settingOnlineQueries) settingOnlineQueries.checked = STATE.settings.onlineQueries !== false;
@@ -10589,6 +11421,7 @@
             syncModelRow();
             if (settingsVersion) settingsVersion.textContent = 'Wersja ' + (window.APP_VERSION || '—');
             document.body.classList.add('settings-open');
+            _setTapped = false; _setNavSync();
             settingsModal.setAttribute('aria-hidden', 'false'); settingsModal.inert = false;
             dialogOpened(settingsModal, settingsClose);
             settingsBackdrop.setAttribute('aria-hidden', 'false');
@@ -10738,7 +11571,7 @@
             });
         });
 
-        var fxEngineRadios = document.querySelectorAll('#settingFxEngine input[name="fxEngine"]');
+        var fxEngineRadios = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#settingFxEngine input[name="fxEngine"]'));
         fxEngineRadios.forEach(function(radio) {
             radio.addEventListener('change', function() {
                 if (!radio.checked) return;
@@ -10794,9 +11627,10 @@
             });
         }
         _applyFormulaRoom(); // [EN] start: od razu wyższe okienko
+        var _roomTimer = 0;
         window.addEventListener('resize', function () { // [EN] obrót / inny ekran — limit miejsca zależy od wysokości
-            clearTimeout(_applyFormulaRoom._r);
-            _applyFormulaRoom._r = setTimeout(function () { _applyFormulaRoom(); _fitCalcFormula(); }, 150);
+            clearTimeout(_roomTimer);
+            _roomTimer = window.setTimeout(function () { _applyFormulaRoom(); _fitCalcFormula(); }, 150);
         });
         _bindAssistSetting(settingCurrencyCompactSymbols, 'currencyCompactSymbols', function () { liveEval(); });
         if (settingUnitNames) {
@@ -10960,7 +11794,7 @@
                przewijane w bok (przykłady na pustym ekranie, pasek skrótów, chipy podpowiedzi,
                zakładki, pasek notatnika) dostawały preventDefault i nie dało się ich przesunąć
                palcem. Na komputerze (kółko/trackpad) tego nie widać. */
-            var el = e.target;
+            var el = /** @type {Element} */ (e.target);
             while (el && el !== document.body) {
                 var style = window.getComputedStyle(el);
                 if (_isScrollableAxis(style, el, 'y') || _isScrollableAxis(style, el, 'x')) {
@@ -11020,18 +11854,18 @@
         var _stdAcSuggestions = null;
         function buildStdACSuggestions() {
             var seen = {}, list = [];
-            function add(syntax, description) {
+            function add(syntax, description, carry) {
                 var key = String(syntax).toLowerCase().replace(/\s+/g, '');
                 if (!key || seen[key]) return;
                 seen[key] = true;
-                list.push({ syntax: syntax, description: description || '' });
+                list.push({ syntax: syntax, description: description || '', carry: carry });
             }
             var HINT = window.MATM0_HINT;
             if (HINT && HINT.KNOWN_COMMANDS) HINT.KNOWN_COMMANDS.forEach(function (c) { add(c, ''); });
             (STATE.history || []).forEach(function (h) {
                 if (!h || !h.text) return;
                 var expr = String(h.text).split('=')[0].trim();
-                if (expr) add(expr, 'historia');
+                if (expr) add(expr, 'historia', h.carry);
             });
             document.querySelectorAll('.help-command[data-command]').forEach(function (el) {
                 add(el.getAttribute('data-command'), 'instrukcja');
@@ -11129,14 +11963,15 @@
                         e.preventDefault();
                         var val = inputEl.value;
                         var query = stdAcQueryFromInput(val);
-                        var nextVal;
+                        var nextVal, cut = val.length;
                         if (query && val.slice(-query.length).toLowerCase() === query) {
-                            nextVal = val.slice(0, val.length - query.length) + item.syntax;
+                            cut -= query.length;
+                            nextVal = val.slice(0, cut) + item.syntax;
                         } else {
                             nextVal = val + (val && !/\s$/.test(val) ? ' ' : '') + item.syntax;
                         }
                         if (inputEl === calcExpr) {
-                            setCalcExpression(nextVal, { focus: true });
+                            setCalcExpression(nextVal, Object.assign({ focus: true }, item.carry && item.carry.field === nextVal ? { carry: item.carry } : _carryEdit(cut, val.length))); // [EN] dokończone słowo za wynikiem to dopisek
                         } else {
                             inputEl.value = nextVal;
                             inputEl.focus();
@@ -11320,7 +12155,10 @@
         // Warsztat przeniesiony do js/warsztat.js (MATM0_WARSZTAT)
         function initWarsztat() {
             var ws = _getWarsztat();
-            if (ws) ws.init();
+            if (!ws) return;
+            ws.init();
+            if (!_wsSaved) return;
+            try { ws.setState(_wsSaved); _wsSaved = null; } catch (e) { _sessionFailed(e); }
         }
 
         // Ekran ładowania (logo) — chowamy gdy kalkulator gotowy, ale z minimalnym czasem
@@ -11329,6 +12167,8 @@
         function hideSplash() {
             var el = document.getElementById('appSplash');
             if (!el || el.hidden) return;
+            if (document.documentElement.hasAttribute('data-no-splash')) { el.hidden = true; return; } // js/theme-init.js: grał w ostatnich 12 h
+            try { localStorage.setItem('matm0_splash_ts', String(Date.now())); } catch (e) {}
             var MIN_SHOW = 450;
             var go = function () {
                 el.classList.add('is-hiding');
@@ -11362,7 +12202,7 @@
                 applyCalcLayout(); // układ Standard z ustawień (klawisze / „zdanie najpierw”)
                 setupPlaceholderMarquee();
                 bindCalcInputController();
-                restoreSession();
+                try { restoreSession(); } catch (e) { _sessionFailed(e); } // zły zapis nie może zatrzymać startu
                 localizeModKeys(document);
                 function _onCalcAssistViewport() { // [EN] przełącz mobile bubble ↔ desktop chips przy resize
                     if (_calcAssistWide()) _hideCalcAssistBubble();
@@ -11495,6 +12335,8 @@
                 buildCopyFormats: buildCopyFormats,
                 appendToNotepad: appendToNotepad,
                 npExport: npExport,
+                workingChips: function (expr) { return _workingChips(window.MATM0_HINT.getLiveHints(expr), expr); },
+                saveFunctionConst: _saveFunctionConst,
                 getLiveHints: function (expr) { var H = window.MATM0_HINT; return H && H.getLiveHints ? H.getLiveHints(expr) : []; },
                 fuzzySuggest: function (expr) { var H = window.MATM0_HINT; return H && H.fuzzySuggest ? H.fuzzySuggest(expr) : null; },
                 acFilterStdSuggestions: acFilterStdSuggestions,

@@ -722,8 +722,8 @@
             const ink = el('span', 'steps-pop-here-ink', plain(h));
             ink.setAttribute('aria-hidden', 'true');
             try {
-                if (ml) ink.innerHTML = h.split('\n').map((row) => row.split(', ').map((pair) => // każda para „a = 1” osobno; „\n” = nowy wiersz
-                    '<span class="steps-pop-here-pair">' + ml.convertLatexToMarkup(g.MATM0_TEX.stepToLatex(pair).join('')) + '</span>').join(''))
+                if (ml) ink.innerHTML = g.MATM0_FORMULAS.herePairs(h).map((/** @type {any[]} */ row) => row.map((p) => // każda para „a = 1” osobno; „\n” = nowy wiersz
+                    '<span class="steps-pop-here-pair">' + (p.słowo ? p.słowo + ' ' : '') + ml.convertLatexToMarkup(g.MATM0_TEX.stepToLatex(p.zapis).join('')) + '</span>').join(''))
                     .join('<span class="steps-br" aria-hidden="true"></span>');
             } catch { /* zostaje tekst */ }
             p.appendChild(ink);
@@ -731,7 +731,7 @@
         }
         /** @param {HTMLElement} li @param {string} id @param {Element} trigger */
         function openPop(li, id, trigger) {
-            const f = hooks.formulas()[id], math = li.querySelector(':scope > .steps-math');
+            const own = stepOf.get(li), f = g.MATM0_FORMULAS.inLetters(hooks.formulas()[id], own && own.dawne && own.dawne.litery), math = li.querySelector(':scope > .steps-math');
             if (!f || !math) return;
             const wasOpen = math.classList.contains('is-open');
             closePop();

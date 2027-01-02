@@ -237,6 +237,7 @@ test.describe('odczyt wzoru w workerze', () => {
     test.setTimeout(180_000);
     await open(page);
     const run = () => page.evaluate(async () => {
+      const limit = MATM0_OCR._t.read;
       MATM0_OCR._t.read = 2000; // krótki limit: zostawiony timer zresetowałby worker w czasie testu
       const bmp = await createImageBitmap(await (await fetch('test/fixtures/formulas/frac.png')).blob());
       const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
@@ -245,6 +246,7 @@ test.describe('odczyt wzoru w workerze', () => {
       structuredClone(d.data.buffer, { transfer: [d.data.buffer] }); // bufor oddany: data.length = 0
       const bad = await MATM0_OCR.read({ data: d.data, width: d.width, height: d.height }).then(() => 'ok', (e) => e.name);
       await new Promise((r) => setTimeout(r, 2600)); // dłużej niż limit
+      MATM0_OCR._t.read = limit; // pierwszy prawdziwy odczyt z rozgrzewką trwa na wolnej maszynie ponad 2 s
       const d2 = ctx.getImageData(0, 0, bmp.width, bmp.height);
       const good = await MATM0_OCR.read({ data: d2.data, width: d2.width, height: d2.height }).then((r) => r.expr, (e) => e.message);
       return { bad, good, workers: MATM0_OCR._workers() };
@@ -327,13 +329,15 @@ async function pickFile(page, buffer) {
 test.describe('ramka na zdjęciu', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test('ikona w polu ma cel co najmniej 44x44, Escape zamyka okno i oddaje fokus ikonie', async ({ page }) => {
+  test('ikona ma cel co najmniej 44x44 (na pasku komputera 40x40), Escape zamyka okno i oddaje fokus ikonie', async ({ page }) => {
     const { icon, dlg } = await openScanner(page);
     await expect(dlg).toBeVisible();
     await expect(dlg).toContainText('Stuknij we wzór albo ustaw ramkę');
     const box = await icon.boundingBox();
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    // komputer z myszą: trzy przyciski paska po 40 px (decyzja Mateusza, przegląd „ludzkie oko”)
+    const min = await page.evaluate(() => innerWidth >= 1024 && !matchMedia('(pointer: coarse)').matches) ? 40 : 44;
+    expect(box.width).toBeGreaterThanOrEqual(min);
+    expect(box.height).toBeGreaterThanOrEqual(min);
     await page.keyboard.press('Escape');
     await expect(dlg).toBeHidden();
     await expect(icon).toBeFocused();
@@ -512,7 +516,7 @@ test.describe('ramka na zdjęciu', () => {
 
   test('okno „sprawdź” pokazuje odczyt rysunkiem wzoru, „?” jako okienko □, zapis dla czytnika ekranu', async ({ page }) => {
     await openScanner(page);
-    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '\\frac{2x+1}{x-3}', expr: '(2x+1)/(x-3)', uncertain: true, check: 'suspect', ms: 1 }); });
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '\\frac{2x+1}{x-3}', expr: '(2x+1)/(x-3)', uncertain: true, cut: true, ms: 1 }); });
     await pickFile(page, fixtureBuf('frac'));
     await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
     const ink = page.locator('.scanner-error-expr');
@@ -541,32 +545,64 @@ test.describe('ramka na zdjęciu', () => {
     expect(await field.evaluate((f) => f.selectionStart === f.value.length)).toBe(true);
   });
 
-  test('słaby obraz (check weak): „Obraz słaby — sprawdź odczyt”, nic bez stuknięcia', async ({ page }) => {
+  test('krawędź karty przy wzorze: odczyt dostaje znacznik edge, a pewny wynik wymaga sprawdzenia', async ({ page }) => {
     await openScanner(page);
-    await page.evaluate(() => { document.getElementById('calcExpr').value = '2+2'; });
-    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: 'x', expr: 'lim x→3 (x-3)/(∜(x+1)-2)', uncertain: true, check: 'weak', ms: 1 }); });
+    await page.evaluate(() => window.loadScanner());
+    const got = await page.evaluate(() => [60, 235].map((side) => {
+      const c = document.createElement('canvas'); c.width = 900; c.height = 500;
+      const x = c.getContext('2d'); x.fillStyle = '#ebebeb'; x.fillRect(0, 0, 900, 500);
+      x.fillStyle = `rgb(${side},${side},${side})`; x.fillRect(0, 0, 262, 500);
+      x.fillStyle = '#191919'; x.font = '60px Arial'; x.fillText('25+37', 300, 270);
+      const r = window.MATM0_SCANNER.readCrop(c, { x: 250, y: 205, w: 230, h: 90 });
+      return [!!r.edge, r.width, r.height];
+    }));
+    expect(got[1]).toEqual([false, 230, 90]); // bez krawędzi wycinek jak dotąd
+    expect(got[0][0]).toBe(true);
+    expect(got[0][1]).toBeGreaterThan(195); // krawędź (12 px od lewej) odcięta, cyfry zostają
+    expect(got[0][1]).toBeLessThan(218);
+    await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '125+37', expr: '125+37', uncertain: true, check: 'edge', ms: 1 }); });
     await pickFile(page, fixtureBuf('frac'));
     await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
-    await expect(page.locator('.scanner-error')).toContainText('Obraz słaby — sprawdź odczyt:');
-    await expect(page.locator('#calcExpr')).toHaveValue('2+2');
-    await expect(page.getByRole('button', { name: 'Wstaw i sprawdź' })).toBeVisible();
+    await expect(page.locator('#calcExpr')).toHaveValue('125+37');
+    await expect(page.locator('#calcDoubtSr')).toHaveText('Niepewny odczyt. Przy wzorze jest krawędź — sprawdź pierwszy i ostatni znak.');
   });
 
-  test('bramka składni: śmieć OCR nie zamyka okna po cichu, a poprawny (nawet nierozwiązywany) wzór wchodzi', async ({ page }) => {
+  test('bramka składni: śmieć OCR wchodzi ze znaczkiem „?”, a poprawny (nawet nierozwiązywany) wzór bez niego', async ({ page }) => {
     const { dlg } = await openScanner(page);
     await page.evaluate(() => { document.getElementById('calcExpr').value = '2+2'; });
-    // zepsuta składnia udająca „pewny” odczyt → zatrzymana w oknie skanera z „Wstaw i sprawdź”
+    // zepsuta składnia udająca „pewny” odczyt → wchodzi do pola ze znaczkiem „?”
     await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '4.x^2-5x+6=0', expr: '4.x^2-5x+6=0', ms: 1 }); });
     await pickFile(page, fixtureBuf('frac'));
     await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
-    await expect(page.locator('.scanner-error')).toContainText('zapis wygląda nietypowo');
-    await expect(page.locator('#calcExpr')).toHaveValue('2+2');
-    await expect(dlg).toBeVisible();
+    await expect(dlg).toBeHidden();
+    await expect(page.locator('#calcExpr')).toHaveValue('4.x^2-5x+6=0');
+    await expect(page.locator('#calcDoubt')).toBeVisible();
+    await expect(page.locator('#calcDoubtSr')).toContainText('Zapis wygląda nietypowo');
+    await page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' }).click(); // to samo zdjęcie wraca
+    await expect(page.locator('.scanner-frame')).toBeVisible();
     // poprawna składnia (choć kalkulator jeszcze nie rozwiązuje równania wymiernego 1/x+1/2=1) → wchodzi normalnie
     await page.evaluate(() => { window.MATM0_OCR.read = async () => ({ latex: '\\frac{1}{x}+\\frac{1}{2}=1', expr: '1/x+1/2=1', ms: 1 }); });
     await page.getByRole('button', { name: 'Odczytaj', exact: true }).click();
     await expect(dlg).toBeHidden();
     await expect(page.locator('#calcExpr')).toHaveValue('1/x+1/2=1');
+    await expect(page.locator('#calcDoubt')).toBeHidden();
+  });
+
+  test('readCrop: jasny napis na ciemnym ekranie trafia do modelu odwrócony, ciemny na jasnym bez zmian', async ({ page }) => {
+    await page.goto('index.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!window.loadScanner);
+    const r = await page.evaluate(async () => {
+      await loadScanner();
+      const run = (bg, ink) => {
+        const c = document.createElement('canvas'); c.width = 900; c.height = 500;
+        const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, 900, 500); x.fillStyle = ink;
+        for (let i = 0; i < 6; i++) { x.fillRect(250 + i * 60, 200, 10, 70); for (const y of [200, 230, 260]) x.fillRect(250 + i * 60, y, 44, 10); }
+        const d = MATM0_SCANNER.readCrop(c, { x: 250, y: 200, w: 348, h: 70 });
+        return [d.width, d.height, d.data[0], d.data[(35 * 348 + 55) * 4], d.data[3]]; // litera, tło, alfa
+      };
+      return { dark: run('#141414', '#f0f0f0'), light: run('#f0f0f0', '#141414') };
+    });
+    expect(r).toEqual({ dark: [348, 70, 15, 235, 255], light: [348, 70, 20, 240, 255] });
   });
 
   test('cropToImage: przycina w pikselach źródła i zmniejsza dłuższy bok do 2000', async ({ page }) => {

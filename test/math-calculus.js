@@ -167,7 +167,7 @@ pass += 2;
     // partia 2b, S34: wykładnik policzony osobno (x^(1/2 − 1)), potem ułamek
     ok('2b S34: (3/x²)′ = 3 · (1/x²)′ przed zamianą na potęgę', has('pochodna 3/x^2', 'Stała zostaje przed pochodną', '(3/x²)′ = 3 · (1/x²)′'), show('pochodna 3/x^2'));
     // partia 2b, S5/S17: sprawdzenie całki z rachunkiem pochodnej; stała przed iloczynem osobno
-    { const ch = q => (st(q).find(x => x.label === 'Sprawdzenie') || {}).math || '';
+    { const ch = q => st(q).filter(x => /^(Różniczkuję wynik|Zbieram wszystko razem|Sprawdzenie)/.test(x.label)).map(x => x.math).join('\n'); // długi rachunek siedzi w „Pokaż, jak”
       ok('2b S17: x · eˣ − eˣ: iloczyn i suma w sprawdzeniu', ch('całka x*e^x').includes('u′ · v + u · v′ = 1 · e^x + x · e^x = x · e^x + e^x') && ch('całka x*e^x').includes('(x · e^x + e^x) − e^x = x · e^x'), ch('całka x*e^x'));
       ok('2b S5: arctg(x/2)/2: pochodna złożona w sprawdzeniu', ch('całka 1/(x^2+4)').includes('u = x/2,  (arctg(u))′ = 1/(u² + 1)'), ch('całka 1/(x^2+4)'));
       ok('2b S5: x√x: potęga 3/2 w sprawdzeniu', ch('całka √x').includes('(x^(3/2))′ = 3/2 · x^(3/2 − 1)'), ch('całka √x'));
@@ -186,8 +186,13 @@ pass += 2;
     ok('3g: tablica (środek = x) bez mnożenia', !has('pochodna sin(x)', 'Mnożę przez pochodną środka'), show('pochodna sin(x)'));
     ok('3g: stała — ostatnie mnożenie 5 · 3x²', has('pochodna 5x^3', 'Mnożę przez stałą', '5 · 3x² = 15x²'), show('pochodna 5x^3'));
     ok('3g: stała — a · 2t', has('pochodna a * t^2 po t', 'Mnożę przez stałą', 'a · 2t = 2at'), show('pochodna a * t^2 po t'));
-    ok('3g: iloraz — licznik wymnożony przed uproszczeniem', st('pochodna (x^2+1)/(x-1)').some(x => x.label === 'Wstawiam do wzoru' && x.math.includes(' = (2x² − 2x − x² − 1)/(x − 1)² = (x² − 2x − 1)/(x − 1)²')), show('pochodna (x^2+1)/(x-1)'));
-    ok('3g: iloraz — x/(x+1) z wymnożonym licznikiem', st(Q).some(x => x.label === 'Wstawiam do wzoru' && x.math.endsWith(' = (x + 1 − x)/(x + 1)² = 1/(x + 1)²')), show(Q));
+    ok('3g: iloraz — licznik wymnożony przed uproszczeniem', (() => { // [EN] rachunek licznika siedzi w „Pokaż, jak” tuż przed krokiem z wynikiem
+        const s = st('pochodna (x^2+1)/(x-1)'), i = s.findIndex(x => x.label === 'Wstawiam do wzoru');
+        return s[i - 2].sub && s[i - 2].math === '2x · (x − 1) − (x² + 1) · 1 = 2x² − 2x − x² − 1' && s[i - 1].sub && s[i - 1].math === '2x² − 2x − x² − 1 = x² − 2x − 1'
+            && s[i].math === '(u′ · v − u · v′)/v² = ⟦(2x · (x − 1) − (x² + 1) · 1)/(x − 1)²⟧ = (x² − 2x − 1)/(x − 1)²';
+    })(), show('pochodna (x^2+1)/(x-1)'));
+    ok('3g: iloraz — x/(x+1) z wymnożonym licznikiem', st(Q).some(x => x.sub && x.math === '1 · (x + 1) − x · 1 = x + 1 − x') && st(Q).some(x => x.sub && x.math === 'x + 1 − x = 1') && st(Q).some(x => x.label === 'Wstawiam do wzoru' && x.math.endsWith('⟧ = 1/(x + 1)²')), show(Q));
+    ok('iloraz z potęgą w mianowniku: (x²)², nie x²²', st('pochodna ln(x)/x^2').every(x => !/²²/.test(x.math)) && st('pochodna ln(x)/x^2').some(x => x.math.includes('/(x²)²')), show('pochodna ln(x)/x^2'));
     ok('3g: całka √x przez x^(1/2)', has('całka √x', 'Całkuję potęgę', '√x = x^(1/2)\n⟦∫ x^(1/2) dx⟧ = x^(1/2 + 1)/(1/2 + 1) = x^(3/2)/(3/2) = 2/3 · x^(3/2) = 2x√x/3\nx^(3/2) = x · x^(1/2) = x√x'), show('całka √x'));
     ok('3g: całka 1/x² przez x^(−2)', has('całka 1/x^2', 'Całkuję potęgę', '1/x² = x^(−2)\n⟦∫ x^(−2) dx⟧ = x^(−2 + 1)/(−2 + 1) = x^(−1)/(−1) = −1 · x^(−1) = −1/x'), show('całka 1/x^2'));
     ok('3g: ujemny czynnik w nawiasie przy stałej całki', has('całka 3/x^3', 'Mnożę przez wyłączoną stałą', '3 · (−1/(2x²)) = −3/(2x²)'), show('całka 3/x^3'));
@@ -217,11 +222,11 @@ pass += 2;
     const s124 = st('całka (x^2+1)/x').find(x => /^Dzielę każdy wyraz licznika/.test(x.label));
     ok('S124: (x² + 1)/x = x²/x + 1/x', !!s124 && s124.math === '∫ (x² + 1)/x dx = ∫ (x²/x + 1/x) dx = ∫ (x + 1/x) dx', s124);
     ok('S125: 8/3 − (−1/3) = 8/3 + 1/3 = 9/3 = 3', st('całka x^2 od -1 do 2').some(x => /8\/3 − \(−1\/3\) = 8\/3 \+ 1\/3 = 9\/3 = 3$/.test(x.math)), show('całka x^2 od -1 do 2'));
-    ok('S123: sprawdzenie bez „A = A” i z (x + 1)′ = 1', (() => { const c = st('całka 1/(x^2+x)').find(x => x.label === 'Sprawdzenie').math.split('\n');
+    ok('S123: sprawdzenie bez „A = A” i z (x + 1)′ = 1', (() => { const c = st('całka 1/(x^2+x)').filter(x => /^(Rozbijam na sumę|Różniczkuję wynik|Zbieram)/.test(x.label)).flatMap(x => x.math.split('\n'));
         return c.includes('(ln|x + 1|)′ = 1/(x + 1) · (x + 1)′ = 1/(x + 1) · 1 = 1/(x + 1)') && !c.some(r => { const p = r.split(' = '); return p.length === 2 && p[0] === p[1]; }) && !c.includes('(1)′ = 0'); })(), show('całka 1/(x^2+x)'));
 }
 ok('S170/U10: A · (−1), bez (−1 − 0)', S.run('całka 1/(x^2+x)').explain.steps.some(x => x.math.includes('1 = A(−1 + 1) + B · (−1) = −B') && !x.math.includes('− 0)')));
-ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/(x^2+x)').explain.steps.find(x => x.label === 'Sprawdzenie').math.includes('1/x − 1/(x + 1) = ((x + 1) − x)/(x(x + 1)) = (x + 1 − x)/(x² + x) = 1/(x² + x)'));
+ok('S121: wspólny mianownik w sprawdzeniu ułamków prostych', S.run('całka 1/(x^2+x)').explain.steps.find(x => x.label === 'Zbieram wszystko razem').math.includes('1/x − 1/(x + 1) = ((x + 1) − x)/(x(x + 1)) = (x + 1 − x)/(x² + x) = 1/(x² + x)'));
 { // S122: pochodna złożona wewnątrz iloczynu — inna litera niż u i v z iloczynu
     const st = S.run('pochodna x^2*sin(2x)').explain.steps, c = st.find(x => x.label === 'Liczę pochodną złożoną');
     ok('S122: litera t w złożonej, gdy u i v są zajęte', !!c && c.math.startsWith('t = 2x,  (sin(t))′ = cos(t)'), c && c.math);
@@ -299,5 +304,44 @@ ok('limit bezpieczeństwa rzędu pochodnej: pochodna rzędu 7 z x^8', S.run('poc
     const rPlain = S.run('d/dx (x^2)');
     ok('#86 d/dx (x²) bez paramNote', !(rPlain && rPlain.explain && rPlain.explain.paramNote), rPlain && rPlain.explain && rPlain.explain.paramNote);
 }
+// v1.10.06: pierwiastek z ułamka ma nawias — √5/3 czyta się jak (√5)/3
+for (const [q, k] of [['całka 1/(3x^2+5)', '5/3'], ['całka 1/(2x^2+3)', '3/2'], ['całka 1/(5x^2+2)', '2/5'], ['całka 1/(4x^2+5)', '5/4'], ['całka 1/(x^2+x+1)', '3/4'], ['całka (x+1)/(2x^2+3)', '3/2']]) {
+    const r = S.run(q), all = r.text + '\n' + r.explain.steps.map(x => x.math).join('\n');
+    ok('√(' + k + ') w kroku i wyniku: ' + q, all.includes(k + ' = (√(' + k + '))²,  a = √(' + k + ')') && r.text.includes('√(' + k + ')') && !all.includes('√' + k), all);
+}
+ok('całka 1/(3x²+5): wynik', S.run('całka 1/(3x^2+5)').text === 'arctg(x/√(5/3))/(3√(5/3)) + C', S.run('całka 1/(3x^2+5)').text);
+const MC = require(path.join(__dirname, '..', 'js', 'math-calculus.js'));
+// v1.10.06: zmienna przed wzorem znaczy to samo co za nim
+for (const [q, same] of [['pochodna po t z t^2*sin(t)', 'pochodna t^2*sin(t) po t'], ['druga pochodna po t z t^2*sin(t)', 'druga pochodna t^2*sin(t) po t'], ['pochodna po u z u*sin(3u)', 'pochodna u*sin(3u) po u'], ['pochodna funkcji x*t^2 po t', 'pochodna po t z x*t^2'],
+    ['pochodna po z z^2', 'pochodna z^2 po z'], ['pochodna po z z z^2', 'pochodna z^2 po z'], ['pochodna po x z*x^2', 'pochodna z*x^2 po x'], ['pochodna po t z t^3 w t=2', 'pochodna t^3 w t=2'],
+    ['całka po t z t^2*sin(t)', 'całka t^2*sin(t) dt'], ['całka x*t^2 po t', 'całka x*t^2 dt'], ['całka po t z t^2 od 0 do 1', 'całka t^2 dt od 0 do 1'], ['całka po t od 0 do 1 z t^2', 'całka od 0 do 1 t^2 dt']]) {
+    const a = S.run(q), b = S.run(same);
+    ok(q + ' = ' + same, !!a && !!b && a.text === b.text && !/f′\([op]\)/.test(a.text), [a && a.text, b && b.text]);
+}
+// v1.10.06, po recenzji: zmienna za granicami, „ze”, dwukropek, dwie sprzeczne zmienne
+for (const [q, want] of [['całka od 0 do 1 po t z t^2', '1/3'], ['całka od 0 do 1 po t t^2', '1/3'], ['całka oznaczona od 0 do 1 po t z t^2', '1/3'], ['całka po t z t^2 od 0 do 1', '1/3'], ['całka t^2 with respect to t', 't³/3 + C'],
+    ['pochodna po t ze sin(t)', 'f′(t) = cos(t)'], ['pochodna po t z: t^2', 'f′(t) = 2t'], ['pochodna f(x) = x^2 po x', 'f′(x) = 2x'], ['pochodna po t z t^2 po t', 'f′(t) = 2t']]) ok(q + ' = ' + want, (S.run(q) || {}).text === want, S.run(q));
+ok('całka od 0 do 1 po t z t·e^(t²) = (e − 1)/2', Math.abs(S.run('całka od 0 do 1 po t z t*e^(t^2)').value - (Math.E - 1) / 2) < 1e-9, S.run('całka od 0 do 1 po t z t*e^(t^2)'));
+for (const q of ['całka od 0 do 1 po t z t^2', 'całka od 0 do 1 po t t^2']) ok('pozycja wzoru: ' + q, q.slice(MC.detect(q).bodyAt) === 't^2', MC.detect(q));
+for (const q of ['pochodna po t z t^2 po x', 'całka po t z t^2 dx', 'całka od 0 do 1 po t z t^2 dx']) ok('dwie różne zmienne to odmowa: ' + q, MC.detect(q) === null && !/opt/.test(String((S.run(q) || {}).text)), S.run(q));
+// wynik zależy od litery, której wartości nie znamy: odmowa zamiast liczby z 1,37 w środku
+for (const q of ['całka a*x^2 od 0 do 1', 'całka po t z x*t^2 od 0 do 1', 'całka t*x^2 od 0 do 1']) { const r = S.run(q); ok('całka oznaczona z parametrem to odmowa: ' + q, !r || (r.value == null && !/\d/.test(r.text)), r && r.text); }
+// zajęte litery: nowa nazwa zamiast „undefined”, całka po a nie pisze a² + a²
+{
+    const all = (/** @type {string} */ q) => S.run(q).explain.steps.map(s => s.math).join('\n');
+    for (const q of ['pochodna sin((u+t+w+z+s+r+y)*x) po x', 'pochodna sin((u+t+w+z+s+r+y+p+q+m+n+k)*x) po x']) ok('litera środka zawsze jest: ' + q, !/undefined/.test(JSON.stringify(S.run(q).explain)), all(q));
+    for (const q of ['całka 1/(a^2+3) da', 'całka 1/(3a^2+5) da']) ok('a² + c², nie a² + a²: ' + q, !/a² \+ a²/.test(all(q)) && /c = √/.test(all(q)), all(q));
+    ok('całka e^a·sin(a): w opisie nie ma e^{aa}', !/\{aa\}/.test(JSON.stringify(S.run('całka e^a*sin(a) da').explain.solution)));
+}
+// przykład z ilorazem sinusów: SymPy się na nim zawiesza, więc pilnuje go pochodna numeryczna
+{
+    const r = S.run('pochodna f(x) = sin(3x)/(x^2 + sin(5x)cos(4x))'), f = (/** @type {number} */ x) => Math.sin(3 * x) / (x * x + Math.sin(5 * x) * Math.cos(4 * x));
+    const sup = (/** @type {string} */ t) => t.replace(/²/g, '^2').replace(/−/g, '-').replace(/·/g, '*'), d = S._core.parse(sup(r.text.split(' = ')[1]));
+    for (const x of [0.37, 1.21, -2.3, 3.77, 5.5]) { // wzór pięciopunktowy: błąd rzędu h⁴
+        const h = 1e-3, num = (f(x - 2 * h) - 8 * f(x - h) + 8 * f(x + h) - f(x + 2 * h)) / (12 * h), got = S._core.evalNum(d, { x });
+        ok('iloraz sinusów: pochodna w x = ' + x, Math.abs(got - num) < 1e-6 * (1 + Math.abs(num)), [got, num]);
+    }
+}
+ok('pozycja wzoru za „po t z” (rysunek i kursor)', ['pochodna po t z t^2*sin(t)', 'całka po t z t^2*sin(t)'].every(q => { const d = MC.detect(q); return d.v === 't' && q.slice(d.bodyAt) === 't^2*sin(t)'; }));
 console.log(`math-calculus: ${pass} OK, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

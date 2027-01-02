@@ -127,5 +127,60 @@ for (const [q, want] of BIG) {
     ok('explain.ode: warunki', JSON.stringify(o.conds) === '[{"k":0,"at":"0","val":"1"},{"k":1,"at":"0","val":"0"}]', o.conds);
 }
 
+// ── 6. Audyt 2027-01: kroki bez skoków ──
+{
+    /** @param {string} q @returns {any[]} */
+    const steps = (q) => run(q).explain.steps;
+    /** @param {string} q @returns {string} */
+    const allText = (q) => steps(q).map((/** @type {any} */ s) => s.label + ': ' + (s.math || s.text || '')).join('\n');
+    // zapis Leibniza = ten sam wynik co z primem; wyniki niezależnie: SymPy dsolve
+    for (const [a, b] of [['dy/dx = 2xy', "y' = 2x*y"], ['dy/dx + y = sin(x)', "y' + y = sin(x)"], ['(dy)/(dx) = x*y, y(0) = 1', "y' = x*y, y(0) = 1"],
+        ['d^2y/dx^2 + y = sin(x)', "y'' + y = sin(x)"], ['d²y/dx² = x', "y'' = x"]])
+        ok(a + ' = ' + b, !!run(a) && run(a).text === run(b).text, run(a) && run(a).text);
+    ok('dy/dt: zmienna t', run('dy/dt = 2y').text === 'y = C · e^(2t)', run('dy/dt = 2y'));
+    ok('dy/dx ze zmienną t po prawej: nie zgadujemy', !run('dy/dx = 2t') || run('dy/dx = 2t').text === NOPE, run('dy/dx = 2t'));
+    // recenzja PR #53: cyfra przed dy/dx i nawias wokół ułamka (SymPy: x²/4 + C, x² + C)
+    for (const [q, want] of [['2dy/dx = x', 'y = x²/4 + C'], ['(dy/dx) = 2x', 'y = x² + C'], ['x*(dy/dx) = y', 'y = C · x'], ['2(d^2y/dx^2) = x', 'y = x³/12 + C₁x + C₂']])
+        ok(q, !!run(q) && run(q).text === want, run(q) && run(q).text);
+    for (const [q, want] of [['((dy)/(dx)) = 2x', 'y = x² + C'], ['((d²y)/(dx²)) = x', 'y = x³/6 + C₁x + C₂'], ['x(dy)/(dx) = y', 'y = C · x'], ['2((dy)/(dx)) = x', 'y = x²/4 + C']])
+        ok(q, !!run(q) && run(q).text === want, run(q) && run(q).text);
+    { // pod całką nawias całej sumy zostaje, także gdy jej pierwszy składnik sam zaczyna się od nawiasu
+        const { stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+        const tex = (/** @type {string} */ m) => stepToLatex(m).join('');
+        ok('∫ ((x + 1)^(3/2) + 1) dx', /\\int \\left\(\\left\(x\+1\\right\)\^.*\+1\\right\)\\,dx/.test(tex('∫ ((x + 1)^(3/2) + 1) dx')), tex('∫ ((x + 1)^(3/2) + 1) dx'));
+        ok('∫ (x + 1) dx: jeden nawias', tex('∫ (x + 1) dx') === '\\int \\left(x+1\\right)\\,dx', tex('∫ (x + 1) dx'));
+    }
+    ok('bdy/dx: litera przed d to nie pochodna', !(run('bdy/dx = 2')?.explain || {}).ode);
+    // siedem stałych w przewidywaniu (A, B, D, F, G, H, K, L): litera i x zawsze jako iloczyn, rysunek bez zapasowego tekstu
+    {
+        const { stepToLatex } = require(path.join(root, 'js', 'expr-to-latex.js'));
+        const q = "y'' + y = e^x + e^(2x) + e^(3x) + e^(4x) + e^(5x) + e^(6x) + sin(x)", t = steps(q).map((/** @type {any} */ s) => s.math);
+        ok('siedem stałych: bez „Kx”, „Lx”', !/(^|[^A-Za-z])[A-Z][xt]/.test(t.join('\n')), t);
+        ok('siedem stałych: rysunek bez \\text', !t.some((/** @type {string} */ m) => stepToLatex(m).join('').includes('\\text{')), t.map((/** @type {string} */ m) => stepToLatex(m)));
+        ok('cos(3 · (−1) rad): „rad” znika i przy nawiasie w środku', !stepToLatex('cos(3 · (−1) rad)').join('').includes('rad'), stepToLatex('cos(3 · (−1) rad)'));
+    }
+    ok('dwa warunki: „z warunkami”', /z warunkami y\(0\) = 1, y′\(0\) = 2/.test(allText("y'' + y = 0, y(0) = 1, y'(0) = 2")));
+    ok('pochodna d/dx to nie równanie', !(run('d/dx x^2')?.explain || {}).ode);
+    // warunki widoczne w zadaniu i w pierwszym kroku
+    {
+        const r = run("y' = x*y, y(0) = 1").explain;
+        ok('warunek w zadaniu', r.solution.zadanie.zapis === 'y′ = x · y, y(0) = 1', r.solution.zadanie.zapis);
+        ok('warunek w kroku Równanie', /y\(0\) = 1/.test(allText("y' = x*y, y(0) = 1").split('\n').slice(0, 2).join(' ')), allText("y' = x*y, y(0) = 1").split('\n').slice(0, 2).join(' '));
+    }
+    // przewidywanie: pochodne i podstawienie
+    {
+        const t = allText("y'' + y = sin(x)");
+        ok('przewidywanie: y_s′ i y_s″', /y_s′ = .*\n?.*y_s″ = /s.test(t), t);
+        ok('przewidywanie: podstawienie przed układem', t.indexOf('y_s″ + y_s = 2B · cos(x) − 2A · sin(x)') > 0 && t.indexOf('y_s″ + y_s = ') < t.indexOf('2B = 0'), t);
+    }
+    // y″ = g(x): dwa całkowania, bez równania charakterystycznego (SymPy: C1 + C2*x + x**3/6 itd.)
+    for (const [q, w] of [["y'' = x", 'y = x³/6 + C₁x + C₂'], ["y'' = sin(x)", 'y = −sin(x) + C₁x + C₂'], ["y'' = 0", 'y = C₁x + C₂'],
+        ["y'' = sin(x), y(0) = 1, y'(0) = 2", 'y = 3x − sin(x) + 1']]) {
+        ok(q, run(q).text === w, run(q).text);
+        ok(q + ': bez równania charakterystycznego', !rules(run(q)).includes('rr-charakterystyczne') && rules(run(q)).includes('tablica-calek'));
+    }
+    ok("y' = cos(x): bez dzielenia przez 1", !/Wyznaczam y/.test(allText("y' = cos(x)")) && /Wyznaczam y/.test(allText("2y' = cos(x)") + allText("y' = 2y")), allText("y' = cos(x)"));
+}
+
 console.log(fail ? `❌ math-ode: ${fail} błędów, ${pass} ok` : `✅ math-ode: ${pass} ok`);
 process.exit(fail ? 1 : 0);

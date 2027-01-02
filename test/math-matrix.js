@@ -250,5 +250,60 @@ for (const [q, want, numVal] of RANKS) {
     }
 }
 
+// ── Polski przecinek dziesiętny: albo jednoznacznie, albo wcale ──
+{
+    const same = [
+        ['det([[1,2],[3,4]])', '−2'],                 // bez spacji przecinek dalej oddziela
+        ['det([[1,2], [3, 4]])', '−2'],
+        ['det([[1,-2],[3,4]])', '10'],
+        ['det([[1,5; 2], [3,5; 4]])', '−1'],          // 1,5·4 − 2·3,5
+        ['gauss [[1,5; 1 | 3,5], [1; -1 | 1]]', 'x₁ = 9/5, x₂ = 4/5'],
+        ['gauss [[1, 2], [3, 4]] = [1,5; 2]', 'x₁ = −1, x₂ = 5/4'],
+        ['1,5 * [[1,2],[3,4]]', '[[3/2, 3], [9/2, 6]]'],
+        ['det([[1.5,2.5, 3.5], [0, 1, 0], [0, 0, 1]])', '3/2'],   // przy kropkach przecinek na pewno oddziela
+        ['gauss [[2, 1 | 3,5], [1, -1 | 1]]', 'x₁ = 3/2, x₂ = 1/2'],
+        ['gauss [[1 | 3,5]]', 'x₁ = 7/2'],
+        ['[[1,5; 2], [3; 4]] * [[2.5], [1.5]]', '[[27/4], [27/2]]'],
+        ['[[1,5; 2], [3; 4]] * [[(2,5)], [(1,5)]]', '[[27/4], [27/2]]'],   // przecinek w nawiasie jest dziesiętny
+        ['det([[(1,5), 2], [3, 4]])', '0'],
+    ];
+    for (const [q, want] of same) ok('przecinek: ' + q, text(q) === want, text(q));
+    for (const q of ['[[1,5; 2], [3; 4]] * [[2,5], [1,5]]', 'gauss [[1,5; 2], [3; 4]] = [2,5]']) ok('średniki w jednej, przecinki w drugiej: ' + q, /kropki/.test(text(q) || ''), text(q));
+    for (const q of ['[[max(1;2), 2], [3, 4]] + [[1,2],[3,4]]', '[[1,2],[3,4]] + [[max(1;(2)), 2], [3, 4]]']) ok('średnik w funkcji to nie średnik macierzy: ' + q, text(q) === '[[3, 4], [6, 8]]', text(q));
+    for (const [q, want] of [['det([[max(1,5; 1/2; 1), 2], [min(3; -4), 4]])', '14'], ['[[max(1, 2), min(max(1;3); 5)]] * 2', '[[4, 6]]'], ['[[2max(1;2)]]*2', '[[8]]'], ['[[1+3min(4;2), 1]]*2', '[[14, 2]]']]) ok('min/max w komórce: ' + q, text(q) === want, text(q));
+    for (const [q, name] of [['[[max(1), 2], [3, 4]] * 2', 'NotSupported'], ['[[max(1; 2, 2], [3, 4]] * 2', 'SyntaxError']]) { // pierwsze daje komunikat „Jeszcze tego nie rozwiążę”, drugie to zapis w trakcie pisania
+        let got = ''; try { got = String(text(q)); } catch (e) { got = e.constructor.name; }
+        ok('max( bez dwóch liczb albo niedomknięte: ' + q, got === name, got);
+    }
+    for (const q of ['det([[1,5, 2], [3,5, 4], [1, 1, 1]])', '[[1,5, 2], [3, 4]]', 'det([[1, 2,5], [3, 4]])', 'det([[1,5 , 2], [3, 4]])',
+        'det([[1,5; 2],[3,4]])', 'gauss [[1,5, 1 | 3], [1, -1 | 1]]', 'gauss [[1, 2], [3, 4]] = [1,5, 2]']) {
+        ok('przecinek niejednoznaczny → podpowiedź, nie wynik: ' + q, /średnikiem/.test(text(q) || ''), text(q));
+    }
+}
+
+// ── Audyt 2027-01: rachunek bez skoków (podwyznaczniki, sumy Sarrusa, dopełnienia, potęgi) ──
+{
+    const { FORMULAS } = require(path.join(root, 'js', 'step-formulas.js'));
+    /** zapisy kroków wszystkich sposobów, z „Pokaż, jak” @param {string} q @returns {string} */
+    const zapisy = (q) => {
+        const walk = (/** @type {any[]} */ els) => els.flatMap((/** @type {any} */ e) => [e.po.zapis, e.dlaczego].concat(e.zmiana && e.zmiana.jak ? walk(e.zmiana.jak) : []));
+        return run(q).explain.solution.sposoby.flatMap((/** @type {any} */ s) => [s.opis].concat(walk(s.elementy))).join('\n').replace(/[⟦⟧]/g, '');
+    };
+    for (const [q, ...parts] of [
+        ['det([[2,1,3],[1,1,4],[3,2,6]])', 'det([[1, 4], [2, 6]]) = 1 · 6 − 4 · 2 = 6 − 8 = −2', '= 2 · (−2) − 1 · (−6) + 3 · (−1) = −4 + 6 − 3 = −1', 'Wybieramy 1. wiersz (żadna linia nie ma zer)', 'Żadna linia nie ma zer'],
+        ['det([[1,2,3],[4,5,6],[7,8,9]])', 'S₁ = 45 + 84 + 96 = 225', 'S₂ = 105 + 48 + 72 = 225', '= 225 − 225 = 0'],
+        ['odwrotna [[1, 2, 3], [0, 1, 4], [5, 6, 0]]', 'S₁ = 0 + 40 + 0 = 40', 'D₁₂ = −det([[0, 4], [5, 0]]) = −(0 · 0 − 4 · 5) = 20', 'D₃₃ = det([[1, 2], [0, 1]]) = 1 · 1 − 2 · 0 = 1', '(A^D)^T = [[−24, 20, −5]', '(1/det A) · (A^D)^T'],
+        ['det([[1,2],[3,4]])+5', '1 · 4 − 2 · 3 = 4 − 6 = −2', '−2 + 5 = 3'],
+        ['[[1,2],[3,4]]^3', 'c₁₁ = 7 · 1 + 10 · 3 = 37'],
+        ['[[1,1],[0,1]]^6', '[[1, 5], [0, 1]] · [[1, 1], [0, 1]] = [[1, 6], [0, 1]]'],
+    ]) {
+        const all = zapisy(q);
+        for (const p of parts) ok('krok ' + q + ' pokazuje: ' + p, all.includes(p), all);
+        const errs = SOL.validateSolution(run(q).explain.solution, { rules: FORMULAS });
+        ok('solution-model + rules OK: ' + q, errs.length === 0, errs);
+    }
+    ok('0 zer: bez „najwięcej zer”', !/najwięcej zer|liczbą zer/.test(zapisy('det([[2,1,3],[1,1,4],[3,2,6]])')));
+}
+
 console.log(`math-matrix: ${pass} ok, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

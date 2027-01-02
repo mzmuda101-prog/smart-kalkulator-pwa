@@ -1146,6 +1146,21 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
         const mTex = FT.toLatex(sm.tree, sm.cursor);
         ok('matrix 2×2: toLatex ma \\begin{pmatrix} i \\end{pmatrix}', mTex.includes('\\begin{pmatrix}') && mTex.includes('\\end{pmatrix}'), mTex);
 
+        // „1,5” wpisane w pole siatki to jedna liczba, a tekst niejednoznaczny nie dostaje siatki (zgubiłaby spację i policzyła 1 i 5)
+        let sd = FT.insertNode(FT.createState(), 'matrix', { rows: 1, cols: 2 });
+        for (const ch of '1,5') sd = FT.insertChar(sd, ch);
+        ok('matrix: 1,5 w polu → [[1.5, □]]', FT.toExpr(sd.tree) === '[[1.5, □]]', FT.toExpr(sd.tree));
+        const semiTree = FT.fromExpr('[[1,5; 2], [3,5; 4]]');
+        ok('matrix: średniki → siatka 2×2', !!semiTree && FT.toExpr(semiTree) === '[[1.5, 2], [3.5, 4]]', semiTree && FT.toExpr(semiTree));
+        ok('matrix: „1,5, 2” bez siatki', FT.fromExpr('det([[1,5, 2], [3,5, 4], [1, 1, 1]])') === null);
+        ok('średnik w max(1;2) nie robi z macierzy „ze średnikami”', !!FT.fromExpr('[[max(1;2), 2], [3, 4]] + [[1,2],[3,4]]'));
+        for (const [q, want] of [['[[max(1, 2), min(max(1;3); 5)]] * 2', '[[max(1; 2), min(max(1; 3); 5)]]*2'], ['[[max(1,5, 2), 3]]', '[[max(1.5; 2), 3]]'], ['[[\nmax(1, 2)]]', '[[max(1; 2)]]'], ['[[2max(1, 2), 3]]', '[[2max(1; 2), 3]]'], ['6:-3/4', '6:-((3)/(4))']]) { const tr = FT.fromExpr(q); ok('zapis z drzewa: ' + q, !!tr && FT.toExpr(tr) === want, tr && FT.toExpr(tr)); }
+        ok('średnik w funkcji i w komórkach: dalej bez drzewa', FT.fromExpr('[[max(1;2); 2]; [3; 4]] + [[1,5],[3,4]]') === null);
+        for (const q of ['2000 W / 230 V', '2000 W/230 V', '12 V / 4 A', '10 m / 2 s', '(10 m + 5 m) / 3 s', '5 m^(2) / 2 m']) ok('jednostki ze zwykłym „/” bez mylącego rysunku: ' + q, FT.fromExpr(q) === null);
+        for (const q of ['(1)/(2) h', '2000W/(230V)', '2x / 3', 'lim n→∞ 3n/2n', '10 m/s', 'x/2=4 m']) ok('rysunek zostaje: ' + q, !!FT.fromExpr(q));
+        ok('średniki w jednej, przecinki w drugiej macierzy: bez drzewa', FT.fromExpr('[[1,5; 2], [3; 4]] * [[2,5], [1,5]]') === null);
+        ok('wektor „[1,5, 2]” bez drzewa', FT.fromExpr('gauss [[1, 2], [3, 4]] = [1,5, 2]') === null);
+
         // Round-trip fromExpr → toExpr dla macierzy i wyrażeń macierzowych
         for (const expr of [
             '[[1, 2], [3, 4]]',
@@ -1166,6 +1181,43 @@ for (const [kind, opts, expectedOrder] of ALL_KINDS) {
         smRow = FT.newRow(smRow);
         ok('matrix: newRow przechodzi z c0_0 do c0_1', FT.findSlot(smRow.tree, smRow.cursor.slotId)?.name === 'c0_1', FT.findSlot(smRow.tree, smRow.cursor.slotId));
     }
+}
+
+// Pisanie liniowe: exitFields wychodzi z pól skończonych znakiem
+{
+    const all = () => true, none = () => false;
+    for (const [src, kinds] of [['(1)/(2)', 1], ['(1)/(2^(3))', 2], ['a_1', 1], ['x^(2^(3))', 2], ['2 3/4', 1]]) {
+        let st = FT.createState(FT.fromExpr(src));
+        for (let i = 0; i < kinds; i++) st = FT.moveLeft(st);
+        const out = FT.exitFields(st, all);
+        ok('exitFields ' + src + ' wychodzi na koniec', out.cursor.slotId === out.tree.root.id && out.cursor.index === out.tree.root.items.length, out.cursor);
+        ok('exitFields ' + src + ' bez zgody reguły zostaje', FT.exitFields(st, none) === st);
+        const mid = FT.moveLeft(st);
+        ok('exitFields ' + src + ' ze środka pola nie wychodzi', FT.exitFields(mid, all) === mid);
+    }
+    const sqrt = FT.moveLeft(FT.createState(FT.fromExpr('sqrt(4)')));
+    ok('exitFields nie wychodzi z pierwiastka', FT.exitFields(sqrt, all) === sqrt);
+
+    for (const [src, lefts, want] of /** @type {[string, number, boolean][]} */ ([['(1)/(2)', 1, false], ['(1)/(2)+5', 3, true]])) { // reguła wie, czy za polem coś stoi
+        let st = FT.createState(FT.fromExpr(src));
+        for (let i = 0; i < lefts; i++) st = FT.moveLeft(st);
+        /** @type {unknown[]} */ const seen = [];
+        FT.exitFields(st, (_kind, text, next) => { seen.push(text, next); return true; });
+        ok('exitFields ' + src + ' mówi, czy za polem coś stoi', seen[0] === '2' && seen[1] === want, seen);
+    }
+
+    // Licznik kreski: liczba w zapisie naukowym i funkcja z potęgą to jeden składnik
+    for (const [src, want] of [['2e-3', '(2e-3)/(□)'], ['5-2e3', '5-(2e3)/(□)'], ['(ln^(2)(5))/(3)', '((ln^(2)(5))/(3))/(□)'], ['3*ln^(2)(5)', '3*(ln^(2)(5))/(□)'], ['x^(2)(3)', 'x^(2)(3)/(□)']]) {
+        const st = FT.insertNode(FT.createState(FT.fromExpr(src)), 'frac');
+        ok('kreska po ' + src + ' → ' + want, FT.toExpr(st.tree) === want, FT.toExpr(st.tree));
+    }
+}
+
+// Zapis do pokazania: bez nawiasów wokół jednej liczby, ale nigdy tam, gdzie nawias coś znaczy
+for (const [src, want] of [['(10)/(4)', '10/4'], ['x^(2)-3', 'x^2-3'], ['((7250)/(4)+999)/(3+90)', '(7250/4+999)/(3+90)'], ['(1)/(x)+1', '1/x+1'], ['2^(3)*4', '2^3*4'], ['całka x^(2) dx', 'całka x^2 dx'],
+    ['sin(3)', 'sin(3)'], ['2(3)', '2(3)'], ['(5)(6)', '(5)(6)'], ['6(1)/(2)', '6(1)/2'], ['(1)/(2)x', '1/(2)x'], ['x^(2)3', 'x^(2)3'], ['10/(-4)', '10/(-4)'], ['(2+3)/(4)', '(2+3)/4'], ['log_(2)(8)', 'log_(2)(8)'], ['f(x)=x^(2)', 'f(x)=x^2'], ['2 (3)', '2 (3)'], ['(10)/(4) km', '10/(4) km'],
+    ["(x)'", "(x)'"], ['(x)′', '(x)′'], ['2^(3) 3*x', '2^(3) 3*x'], ['2^(3) 100', '2^(3) 100'], ['x^(n) x', 'x^(n) x'], ['x^(2) + 3', 'x^2 + 3']]) {
+    ok('prettyExpr ' + src, FT.prettyExpr(src) === want, FT.prettyExpr(src));
 }
 
 console.log(fail ? `❌ ${fail} błędów, ${pass} ok` : `✅ formula-tree: ${pass} ok`);

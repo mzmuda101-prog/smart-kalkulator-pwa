@@ -12,86 +12,157 @@
         (typeof self !== 'undefined' && /** @type {any} */ (self).MATM0_FNS) || require('./math-fns.js');
     var FN_ALIAS_RE = new RegExp(FNS.alt, 'g');
 
-    // Dokładne liczenie na DUŻYCH liczbach całkowitych (BigInt).
-    function tryBigIntCalc(raw) {
-        var s = String(raw == null ? '' : raw)
-            .replace(/×/g, '*')
-            .replace(/−/g, '-')
-            .replace(/\s+/g, '');
-        if (!s) return null;
-        if (!/^[0-9+\-*^()!]+$/.test(s)) return null; // brak kropki/przecinka, „/”, liter
-        if (!/[0-9]/.test(s)) return null;
-        var i = 0;
+    // [EN] Zapora przed zawieszeniem: wynik pośredni do 2^16 bitów (ok. 19 700 cyfr). Sprawdzana PRZED potęgowaniem —
+    //      (9^8192)^8192 samo w sobie liczyło się bez końca.
+    var EXACT_MAX_BITS = 65536;
+    /** @param {bigint} x */
+    function _bits(x) { return (x < 0n ? -x : x).toString(16).length * 4; }
+    /** @typedef {{ n: bigint, d: bigint }} Rat */
+    /**
+     * Dokładne + − × ÷ mod ^ ! ( ) na liczbach całkowitych i dziesiętnych (ułamki BigInt).
+     * long: liczba w zapisie ma ponad 15 cyfr znaczących; peak: po drodze był wynik ≥ 10^15 (float gubiłby cyfry).
+     * null: zapis poza zakresem tej ścieżki; error: 'div0' albo 'too-big'.
+     * known(liczba z kropką) — skąd jest ta liczba: undefined = wpisana, „1÷30” = licz na tym ułamku, null = przybliżenie na 15 cyfrach (rough: wynik też).
+     * @param {string} raw @param {(token: string) => string|null|undefined} [known]
+     * @returns {{ n: bigint, d: bigint, long: boolean, peak: boolean, rough: boolean, error?: undefined } | { error: string } | null}
+     */
+    function tryExactCalc(raw, known) {
+        var s = String(raw == null ? '' : raw).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+        if (/\d\s+(?!\d{3}(?!\d))\d/.test(s)) return null; // „2 345678” to dwie liczby, a nie odstęp między tysiącami
+        s = s.replace(/\s+/g, '').replace(/,/g, '.').replace(/mod/gi, '#');
+        if (!/^[0-9+\-*/#^()!.]+$/.test(s) || !/[0-9]/.test(s)) return null;
+        var i = 0, long = false, peak = false, rough = false;
         function peek() { return s.charAt(i); }
+        /** @param {bigint} n @param {bigint} d @returns {Rat} */
+        function mk(n, d) {
+            if (_bits(n) > EXACT_MAX_BITS || _bits(d) > EXACT_MAX_BITS) throw new Error('too-big');
+            if (d < 0n) { n = -n; d = -d; }
+            if ((n < 0n ? -n : n) >= 1000000000000000n * d) peak = true;
+            return { n: n, d: d };
+        }
+        /** @returns {Rat} */
         function parseExpr() {
             var v = parseTerm();
             while (peek() === '+' || peek() === '-') {
-                var op = s.charAt(i++);
-                var r = parseTerm();
-                v = op === '+' ? v + r : v - r;
+                var op = s.charAt(i++), r = parseTerm(), rn = op === '+' ? r.n : -r.n;
+                v = v.d === r.d ? mk(v.n + rn, v.d) : mk(v.n * r.d + rn * v.d, v.d * r.d);
             }
             return v;
         }
+        /** @returns {Rat} */
         function parseTerm() {
             var v = parsePow();
-            while (peek() === '*') { i++; v = v * parsePow(); }
+            while (peek() === '*' || peek() === '/' || peek() === '#') {
+                var op = s.charAt(i++), r = parsePow();
+                if (op === '#') { // reszta matematyczna, jak w parseTerm niżej; mod 0 zostaje „nieokreślone”
+                    var m = r.n * v.d;
+                    if (m === 0n) throw new Error('na');
+                    v = mk(((v.n * r.d) % m + m) % m, v.d * r.d);
+                    continue;
+                }
+                if (op === '*') v = mk(v.n * r.n, v.d * r.d);
+                else { if (r.n === 0n) throw new Error('div0'); v = mk(v.n * r.d, v.d * r.n); }
+            }
             return v;
         }
-        // [EN] Potęga w BigInt — bez tego „2^64" szło floatem i dawało
-        // 18446744073709600000 zamiast 18446744073709551616 (a „2^64 + 1" to samo).
         // Prawostronnie łączna, jak w compileGraphExpression.
+        /** @returns {Rat} */
         function parsePow() {
             // znak słabszy niż potęga: -2^64 = -(2^64)
-            if (peek() === '-') { i++; return -parsePow(); }
+            if (peek() === '-') { i++; var m = parsePow(); return { n: -m.n, d: m.d }; }
             if (peek() === '+') { i++; return parsePow(); }
             var base = parseFactor();
-            // [EN] Silnia w BigInt (audyt 2026-11-29): float dawał 25! = 15511210043331000000000000 zamiast …0985984000000
             while (peek() === '!') {
                 i++;
-                if (base < 0n) throw new Error('neg-fact');
-                if (base > 1000n) throw new Error('fact-too-big'); // zapora: 1000! ma 2568 cyfr
+                if (base.n < 0n || base.n % base.d !== 0n) throw new Error('na');
+                var top = base.n / base.d;
+                if (top > 1000n) throw new Error('too-big'); // zapora: 1000! ma 2568 cyfr
                 var f = 1n;
-                for (var k = 2n; k <= base; k++) f *= k;
-                base = f;
+                for (var k = 2n; k <= top; k++) f *= k;
+                base = mk(f, 1n);
             }
             if (peek() !== '^') return base;
             i++;
-            var exp = parsePow();
-            if (exp < 0n) throw new Error('neg-exp');       // ułamek → nie nasza działka
-            if (exp > 8192n) throw new Error('exp-too-big'); // zapora przed zawieszeniem
-            return base ** exp;
+            var e = parsePow();
+            if (e.n % e.d !== 0n) throw new Error('na'); // potęga ułamkowa = pierwiastek, nie nasza działka
+            var exp = e.n / e.d;
+            if (exp < 0n) {
+                if (base.n === 0n) throw new Error('div0');
+                base = mk(base.d, base.n); exp = -exp;
+            }
+            if (exp > 8192n || BigInt(Math.max(_bits(base.n), _bits(base.d)) - 3) * exp > BigInt(EXACT_MAX_BITS)) throw new Error('too-big');
+            return mk(base.n ** exp, base.d ** exp);
         }
+        /** @returns {Rat} */
         function parseFactor() {
             var c = peek();
-            if (c === '+') { i++; return parseFactor(); }
-            if (c === '-') { i++; return -parseFactor(); }
             if (c === '(') {
                 i++;
                 var v = parseExpr();
-                if (peek() !== ')') throw new Error('paren');
+                if (peek() !== ')') throw new Error('na');
                 i++;
                 return v;
             }
-            var start = i;
-            while (i < s.length && s.charAt(i) >= '0' && s.charAt(i) <= '9') i++;
-            if (i === start) throw new Error('num');
-            return BigInt(s.slice(start, i));
+            var m = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(s.slice(i));
+            if (!m) throw new Error('na');
+            i += m[0].length;
+            var p = m[0].split('.'), dec = p[1] || '', from = known && known(m[0]);
+            if (from) { var q = from.split('÷'); return mk(BigInt(q[0]), BigInt(q[1])); }
+            if (from === null) rough = true;
+            else if ((p[0] + dec).replace(/^0+/, '').length > 15) long = true;
+            return mk(BigInt((p[0] || '0') + dec), 10n ** BigInt(dec.length));
         }
         try {
-            var result = parseExpr();
+            var r = parseExpr();
             if (i !== s.length) return null; // niedoparsowane resztki
-            return result.toString();
+            return { n: r.n, d: r.d, long: long, peak: peak, rough: rough };
         } catch (e) {
-            return null;
+            var why = /** @type {any} */ (e).message;
+            return why === 'div0' || why === 'too-big' ? { error: why } : null;
         }
     }
+    /** Zapis dziesiętny ułamka, zaokrąglony do digits miejsc, bez zer na końcu („61728394506172839.5”); exact: nic nie ucięto.
+     *  @param {Rat} q @param {number} digits */
+    function exactToDecimal(q, digits) {
+        var neg = q.n < 0n, a = neg ? -q.n : q.n, sc = 10n ** BigInt(digits), top = a * sc;
+        var r = (2n * top + q.d) / (2n * q.d), dec = (r % sc).toString().padStart(digits, '0').replace(/0+$/, '');
+        return { str: (neg && r > 0n ? '-' : '') + (r / sc).toString() + (dec ? '.' + dec : ''), exact: top % q.d === 0n };
+    }
 
-    // Grupowanie tysięcy dla stringa liczby całkowitej (jak pl-PL: spacją niełamliwą).
-    function groupBigIntStr(str) {
-        var neg = str.charAt(0) === '-';
-        var d = neg ? str.slice(1) : str;
-        d = d.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
-        return (neg ? '-' : '') + d;
+    /** Najbliższa liczba float, także dla bardzo małych ułamków. @param {Rat} q */
+    function ratToNumber(q) {
+        return Number(exactToDecimal(q, 30 + Math.min(330, Math.max(0, String(q.d).length - String(q.n).length))).str);
+    }
+    /** Ułamek skrócony, bez znaku: „1÷30”; null, gdy liczby są na niego za długie (od 100 cyfr evaluateLong). @param {Rat} q @returns {string|null} */
+    function ratText(q) {
+        var n = q.n < 0n ? -q.n : q.n, a = n, b = q.d;
+        if (_bits(n) + _bits(b) > 4000) return null; // skracanie długich ułamków trwa
+        while (b) { var t = a % b; a = b; b = t; }
+        var s = n / a + '÷' + q.d / a;
+        return s.length > 99 ? null : s;
+    }
+
+    // Grupowanie tysięcy dla zapisu liczby (jak pl-PL: spacją niełamliwą, przecinek dziesiętny). Liniowo —
+    // wzorzec z podglądem do przodu był kwadratowy i sam wieszał ekran przy kilkudziesięciu tysiącach cyfr.
+    function groupBigIntStr(/** @type {string} */ str) {
+        var neg = str.charAt(0) === '-', p = (neg ? str.slice(1) : str).split('.'), d = p[0], h = d.length % 3;
+        /** @type {string[]} */ var parts = d.slice(h).match(/\d{3}/g) || [];
+        if (h) parts.unshift(d.slice(0, h));
+        return (neg ? '-' : '') + parts.join('\u00a0') + (p[1] ? ',' + p[1] : '');
+    }
+
+    /** Wielka liczba krótko, do 7 cyfr: „10 715 086…” → { text: '1,071509 · 10³⁰¹', digits: 302 }; mniej niż minDigits cyfr albo nie sama liczba → null.
+     *  @param {string} flat @param {number} minDigits */
+    function bigToSci(flat, minDigits) {
+        var m = /^([−-]?)(\d+)(?:,\d+)?$/.exec(String(flat).replace(/[\s\u00a0\u202f]/g, ''));
+        if (!m || m[2].length < minDigits) return null;
+        var d = m[2], e = d.length - 1, rs = ((BigInt(d.slice(0, 8)) + 5n) / 10n).toString();
+        if (rs.length > 7) { rs = rs.slice(0, 7); e++; }
+        var SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', tail = rs.slice(1).replace(/0+$/, '');
+        return {
+            text: (m[1] ? '−' : '') + rs.charAt(0) + (tail ? ',' + tail : '') + ' · 10' + String(e).replace(/\d/g, function (c) { return SUP.charAt(+c); }),
+            digits: d.length,
+        };
     }
 
     function stripFunctionPrefix(raw) {
@@ -285,7 +356,9 @@
                         continue;
                     }
                 }
-                out += '^' + digits;
+                // [EN] „sin²3x” to sin^2(3x), a „x²3” to x^2·3 — bez rozdzielenia wychodziła potęga 23
+                var glue = /\d/.test(s.charAt(rEnd)) ? (/[a-z]{2}$/.test(out) ? ' ' : '*') : '';
+                out += '^' + digits + glue;
                 i = rEnd;
                 continue;
             }
@@ -389,20 +462,34 @@
             return '(' + (num / a).toString() + '/' + (den / a).toString() + ')';
         });
     }
+    /* Słowo tak, jak je wpisano: po wycięciu spacji i ogonków z „foo x” zostaje „foox”, z „oś” samo „o”. Szukamy wśród słów,
+       których aplikacja nie zna (known), po ich kawałkach bez ogonków, dłuższe przed jednoliterowymi. */
+    function typedWord(/** @type {string} */ raw, /** @type {string} */ bad, /** @type {Record<string, boolean>} */ known) {
+        var words = (raw.toLowerCase().match(/[a-zà-öø-ž]+/g) || []).filter(function (w) {
+            return !Object.prototype.hasOwnProperty.call(known, w) && !FNS.id(w) && _FN_NAMES.indexOf(w) < 0
+                && w.split(/[^a-z]+/).some(function (f) { return f && (bad.indexOf(f) >= 0 || f.indexOf(bad) >= 0); });
+        });
+        return words.filter(function (w) { return w.length > 1; })[0] || words[0] || bad;
+    }
     /** @param {string} raw @param {{ degrees?: boolean, vars?: string[], rawExpr?: boolean }} [opts] degrees: kalkulator liczy kąty w stopniach (sin(30) = 0,5) */
-    function compileGraphExpression(raw, opts) {
-        var degrees = !!(opts && opts.degrees);
-        var varList = (opts && Array.isArray(opts.vars) && opts.vars.length) ? opts.vars : ['x'];
-        var varMap = {};
-        varList.forEach(function (v) { varMap[v] = true; });
-        var baseStr = (opts && opts.rawExpr) ? String(raw || '').trim() : stripFunctionPrefix(raw);
+    /** Zapis szkolny → taki, w którym każda funkcja ma nawias: „sin 3x” → „sin(3x)”. Bez tego nie wolno wstawiać argumentu w miejsce x.
+     * @param {string} baseStr @param {string[]} varList @returns {string} */
+    function explicitArgs(baseStr, varList) {
         var expr = FNS.joinSpaced(baseStr.toLowerCase());
         expr = rewriteNthRootCalls(expr);
         expr = expr.replace(/(\d),(\d)/g, '$1.$2');
         expr = expr.replace(/π/g, 'pi').replace(/θ/g, 'theta').replace(/φ|phi/g, '((1+sqrt(5))/2)'); // [EN] złota liczba (wykład AIE)
         expr = schoolSymbols(expr, varList);
         expr = rewriteLogBase(expr, varList);
-        expr = wrapBareFnArgs(expr, varList);
+        return wrapBareFnArgs(expr, varList);
+    }
+    function compileGraphExpression(raw, opts) {
+        var degrees = !!(opts && opts.degrees);
+        var varList = (opts && Array.isArray(opts.vars) && opts.vars.length) ? opts.vars : ['x'];
+        var varMap = {};
+        varList.forEach(function (v) { varMap[v] = true; });
+        var baseStr = (opts && opts.rawExpr) ? String(raw || '').trim() : stripFunctionPrefix(raw);
+        var expr = explicitArgs(baseStr, varList);
         expr = expr.replace(/\s+/g, '');
         // zapisy szkolne (klawiatura „Wzory”): tg/ctg/arctg, |x|, mod — log_b(x) już wyżej; okresowe po logach (log_0.5(4) ≠ 0.5444…), przed mnożeniem domyślnym
         expr = expandPeriodicDecimals(expr).replace(FN_ALIAS_RE, function (n) { return FNS.id(n); }).replace(/mod/g, '#');
@@ -434,7 +521,7 @@
         var names = expr.match(/[a-z]+/g) || [];
         for (var i = 0; i < names.length; i++) {
             if (!Object.prototype.hasOwnProperty.call(allowedNames, names[i])) {
-                throw new Error('Nieznana nazwa: ' + names[i]);
+                throw new Error('Nieznana nazwa: ' + typedWord(baseStr, names[i], allowedNames));
             }
         }
 
@@ -505,7 +592,11 @@
             while (peek() && peek().type === 'operator' && (peek().value === '*' || peek().value === '/' || peek().value === '#')) {
                 var op = consume().value;
                 var rhs = parseFactor();
-                // # = mod: reszta matematyczna (−7 mod 3 = 2), jak na lekcji
+                // # = mod: reszta matematyczna (−7 mod 3 = 2), jak na lekcji. Ponad 2^53 float nie zna ostatnich cyfr, więc reszta byłaby przypadkowa.
+                if (op === '#' && !(Math.abs(value) <= Number.MAX_SAFE_INTEGER && Math.abs(rhs) <= Number.MAX_SAFE_INTEGER)) {
+                    if (degrees) throw new Error('mod: za duża liczba'); // kalkulator: brak wyniku
+                    return NaN; // wykres: przerwa
+                }
                 value = op === '*' ? value * rhs : op === '/' ? value / rhs : ((value % rhs) + rhs) % rhs;
             }
             return value;
@@ -752,11 +843,16 @@
     }
 
     var API = {
-        tryBigIntCalc: tryBigIntCalc,
+        tryExactCalc: tryExactCalc,
+        exactToDecimal: exactToDecimal,
+        ratToNumber: ratToNumber,
+        ratText: ratText,
         groupBigIntStr: groupBigIntStr,
+        bigToSci: bigToSci,
         stripFunctionPrefix: stripFunctionPrefix,
         insertImplicitMultiplication: insertImplicitMultiplication,
         compileGraphExpression: compileGraphExpression,
+        explicitArgs: explicitArgs,
         compileExpression: compileGraphExpression, // [EN] alias — jeden kompilator dla calc + graph
         graphShouldBreakSegment: graphShouldBreakSegment,
     };

@@ -12,6 +12,23 @@ const defs = fs.readFileSync(path.join(root, 'command-definitions.js'), 'utf8');
 const decode = (/** @type {string} */ t) => t.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // przykłady z testów kroków (dopisuj tu nowe zadania, które mają kroki)
 const EXTRA = [// [EN] paczka B: wężyk
+    // [EN] v1.10.06: √ z ułamka w nawiasie, zmienna przed wzorem, litery dymku zajęte przez zadanie
+    'całka 1/(3x^2+5)', 'całka 1/(2x^2+3)', 'całka 1/(5x^2+2)', 'całka 1/(4x^2+5)', 'całka 1/(x^2+x+1)', 'całka (x+1)/(2x^2+3)',
+    'pochodna po t z t^2*sin(t)', 'druga pochodna po t z t^2*sin(t)', 'pochodna po u z u*sin(3u)', 'całka po t z t^2*sin(t)', 'całka u*e^u du', 'całka v*sin(v) dv', 'całka 1/(a^2-1) da', 'pochodna sin(u*x) po x', 'rozłóż b^2-9', 'rozwiąż (t-1)(t-2)^2(t+3)>0', 'lim u→0 sin(3u)/u',
+    'całka od 0 do 1 po t z t^2', 'całka od 0 do 1 po t z t*e^(t^2)', 'całka 1/(a^2+3) da', 'całka 1/(3a^2+5) da', 'całka 1/(p^2-1) dp', 'całka 1/(t^2+3t+2) dt', 'całka f*e^(f^2) df', 'okres sin(2a)', 'lim c→2 (c^2-4)/(c-2)', 'pochodna g*h*k*sin(2f) po f',
+    // [EN] v1.10.05: rachunek na natywnym modelu — licznik liniowy przy Δ<0 i Δ=0, stała przed ilorazem, granice po podstawieniu
+    'całka (3x+5)/(x^2+2x+5)', 'całka (2x+3)/(x^2+2x+1)', 'całka x*e^(x^2) od 1 do 2', 'pochodna ln(x)/x^2', 'pochodna 3x/(x+1)', 'pochodna 5*x*sin(x)', 'pochodna (x^2+1)/(x-1)', 'pochodna ((x^2+1)^2)^3',
+    // [EN] po recenzji PR 57: kwadrat mianownika w nawiasie, dzielenie bez reszty, suma w środku wyniku, ułamki proste przy a ≠ 1, stała przed ujemną pochodną
+    'pochodna (x+1)/(x*sin(x))', 'pochodna x/e^(2x)', 'pochodna sin(x)/e^x', 'pochodna x/2^x', 'pochodna (x^2+1)/e^(x^2)', 'pochodna x/sin(x)^2', 'pochodna sin(x)/√x', 'pochodna x/√(x+1)', 'pochodna 3*(x+1)/(x-1)', 'pochodna 3*(1/x)*cos(x)', 'pochodna 3x/(x^2+1)',
+    'całka (x^3+2x^2+x)/(x^2+2x+1)', 'całka (x^3-x)/(x^2-1)', 'całka (x^3+x)/(x^2+1)', 'całka e^x/(e^x+1)', 'całka cos(x)/(sin(x)+2)', 'całka 1/sqrt(x^2+1)', 'całka 1/sqrt(x^2-1)', 'całka 1/(e^x+1)', 'całka x/(1+e^(x^2))', 'całka cos(x)*e^(sin(x)+1)', 'całka e^x/(e^x+1)^2',
+    'całka 1/(2x^2-3x+1)', 'całka (x+4)/(3x^2+x-2)', 'całka arctg(2x)', 'całka e^t*cos(t) dt', 'całka a*x^2', 'całka od 0 do 1 z x^2*e^(x^3)', 'całka x*e^(x^2+1) od 0 do 1', 'całka sin(3x+1) od 0 do pi/3', 'całka (x*e^(x^2) + sin(2x)) od 1 do 2', 'pole pod x^2 od -1 do 1',
+    // [EN] v1.09.98: kroki jak u korepetytora — NWW mianowników, skracanie z dziedziną, · (−1), sprawdzenia logarytmów i potęg
+    'rozwiąż (2x-3)/4 + 5 = (x+7)/2', 'rozwiąż (2x-3)/4 + 5 = (x+7)/3', 'rozwiąż x/2+x/3=5', 'rozwiąż x-(x-3)/4=6', 'rozwiąż (x+1)/3=(x+2)/5', 'rozwiąż (1/2)*(x-1)=x/3', 'rozwiąż 5=x/2+1', 'rozwiąż -(x+1)/2+x/3=1', 'rozwiąż 2(x/3+1)=5', 'rozwiąż 2x+1=2x+1', 'rozwiąż 5-3x=1-3x', 'rozwiąż 2x^2 - 7x + 3 = 0', 'rozwiąż 3x - 2y = 12; x + 4y = -10', 'rozwiąż (x^2-9)/(x-3)=2x-1', 'rozwiąż (x^2-9)/(x-3)=2x', 'rozwiąż 2x-1=(x^2-9)/(x-3)', 'rozwiąż (x^2-9)/(3-x)=2x', 'rozwiąż (x^2-1)/(2x-2)=3', 'rozwiąż (x^2-4)/(x^2-5x+6)=2', 'rozwiąż (x^2-4)/(x-2)=(x^2-9)/(x-3)', 'rozwiąż (x^3-x)/(x-1)=6', 'rozwiąż (x^2-4)/(x-2)=4', 'rozwiąż -x^2+7x-12=0', 'rozwiąż -x^2+5x=0', 'rozwiąż -2x^2+3x+1=0', 'rozwiąż 3^(2x-1)=27^(x-2)', 'rozwiąż 0.5^(x+1)=8^x', 'rozwiąż 4^x=8', 'rozwiąż 2^(x+5)=4^(x-1)', 'rozwiąż log_2(2x-1)=log_2(x+3)', 'rozwiąż log_2(x)=3', 'rozwiąż log_2(x+1)=-2', 'rozwiąż log(5-x)+log(x+2)=1', 'rozwiąż x^2 > 5x - 6', 'całka x*e^(x^2)', 'całka x*ln(x)', 'całka x*ln(x) od 1 do 2',
+    // [EN] po recenzji PR 48
+    'rozwiąż (x^2-9)/(-x^2+5x-6) = 2', 'rozwiąż (x^2-x-6)/(-x^2+4x-3) = -3', 'rozwiąż (x^2-4)/(6-x-x^2) = 2', 'rozwiąż (9-x^2)/(x^2-4x+3)=2', 'rozwiąż x^2-4x+3 = (x^2-x-6)/(-x^2-3x-2)',
+    'rozwiąż x_1/2 + x_1/3 = 5', 'rozwiąż (2x_1 - 3)/4 + 5 = (x_1 + 7)/3', 'rozwiąż x_n/2+1=3', 'rozwiąż 2(x_1/3+1)=5', 'rozwiąż (x^2 + 3x)/x = 5', 'rozwiąż (x^2-x)/(2x)=3', 'rozwiąż (x^3-3x^2+3x-1)/(x-1)^2=4',
+    'rozwiąż (x^2-1)/(2x-2)=1/x', 'rozwiąż (x^2-4)/(2x-4)=(x+3)/(x-2)', 'rozwiąż x^2/2+x/2=2', 'rozwiąż 2(x)+1=1', 'rozwiąż 2(x)/3+x/2=7', 'rozwiąż 4x/12=2(x)/8', 'rozwiąż 3^x=(3*3)^4', 'rozwiąż 4^x=1024',
+    'rozwiąż x/2+1 > x/2', 'rozwiąż x/2+1 < x/2', 'całka 5 dt',
     // [EN] etap C2: całki cykliczne, hiperboliczne, pole między krzywymi i pod wykresem, zaległe granice z C1
     'całka e^x*sin(x)', 'całka e^x*cos(x)', 'całka e^(2x)*sin(3x)', 'całka 3e^(-x)*cos(2x)', 'całka sinh(x)', 'całka cosh(3x)', 'całka tgh(x)', 'całka x*cosh(x)',
     'pole między x^2 i x', 'pole między y=x^2 a y=x', 'pole między x^3 i x', 'pole między x^2 i 2x+3', 'pole pod x^2 od 0 do 1', 'pole pod x^2-1 od 0 do 2', 'pole pod sin(x) od 0 do pi',
@@ -181,7 +198,31 @@ const EXTRA = [// [EN] paczka B: wężyk
     "y' + y = x", "y' + y = x, y(0) = 1", "y' + y/x = x^2", "y' - 2y = e^x", "y' + 2y = 4", "y' + 2x*y = x", "y' = y/x", "y' = y/x, y(-1) = 2", "y'' + 100y = 0", "y'' - 100y = 0, y(0) = 1, y'(0) = -10",
     "y'' + 3y' + 2y = 0", "y'' - 4y' + 4y = 0", "y'' + 2y' + 5y = 0", "y'' + 4y = 0", "y'' - 2y = 0", "2y'' + y' - y = 0", "y'' + 2y' + 3y = 0",
     "y'' - 3y' + 2y = e^x", "y'' + y = sin(x)", "y'' + y = x^2", "y'' + 3y' + 2y = 0, y(0) = 1, y'(0) = 0", "y'' - y = x*e^x",
-    "y'' + 4y = cos(2x)", "y'' - 2y' + y = e^x", "y'' + y' = x", "y'' + 4y = 8, y(0) = 0, y'(0) = 2", "y'' + 2y' + 2y = e^(-x)*sin(x)"];
+    "y'' + 4y = cos(2x)", "y'' - 2y' + y = e^x", "y'' + y' = x", "y'' + 4y = 8, y(0) = 0, y'(0) = 2", "y'' + 2y' + 2y = e^(-x)*sin(x)",
+    // [EN] audyt 2027-01 (v1.10.01): liczby zespolone — rozpisane mnożenia, kąty przez arctg, zaokrąglenia
+    '(1+2i)/(3-i)', '1/(2i)', '(1+i)^10', '(1+2i)^3', '(2+i)^5', 'Re(1/(1+i))', 'Im((2+i)^2)', '1/i + i^3', 'e^i', 'e^(1+i)', '2*(cos(pi/3)+i*sin(pi/3))',
+    'postać trygonometryczna 3+4i', 'postać trygonometryczna -3-4i', 'arg(-3+4i)', 'pierwiastki 4 stopnia z 1+i', '(1+i)^2*(1-i)/(2+i)', '((1+i)/(1-i))^10', 'rozwiąż w C: z^2 + 2z + 5 = 0',
+    // macierze: podwyznaczniki, sumy Sarrusa, dopełnienia, mnożenia w potędze, liczby po wyznaczniku
+    'det([[2,1,3],[1,1,4],[3,2,6]])', 'det([[-1,2,-3],[4,-5,6],[7,8,-9]])', 'det([[1,2],[3,4]])+5', '2*det([[1,2],[3,4]])-tr([[1,2],[3,4]])', '[[1,2],[3,4]]^3', '[[1,2],[3,4]]^(-2)', '[[1,1],[0,1]]^6',
+    'odwrotna [[2,1,1],[1,3,2],[1,0,0]]',
+    'dy/dx = 2xy', 'dy/dx + y = sin(x)', "y'' = x", "y'' = sin(x), y(0) = 1, y'(0) = 2", "y'' + 4y = sin(2x)", "y' = cos(x)", 'd^2y/dx^2 - y = e^x',
+    'suma szeregu 1/n^2', 'suma szeregu (-1)^n/n', 'zbieżność szeregu (-1)^n*n/(n^2+1)', 'zbieżność szeregu (n/(n+1))^(n^2)', 'zbieżność szeregu (1-1/n)^(n^2)',
+    'zbieżność szeregu sin(1/n)', 'suma szeregu sin(1/n^2)', 'szereg Taylora 1/(1+x^2)', 'szereg Maclaurina arctan(x)', 'szereg Taylora sin(x^2)', 'rozwiń sin(x) w szereg Taylora',
+    'zbieżność szeregu arctg(3/(n^2+1))',
+    // algebra na natywnym modelu (v1.10.03): zadania ze zdjęcia, grupowanie przy a ≠ 1, potęgi o różnych podstawach, skracanie funkcji
+    'rozwiąż 3x - 2y = 12; x + 4y = -10', 'rozwiąż 3x + 2y = 7; 5x - 3y = 1', 'rozwiąż 2x^2 - 7x + 3 = 0', 'rozwiąż 6x^2 + x - 2 = 0', 'rozwiąż 3x^2 + 10x + 3 = 0', 'rozwiąż 4x^2 - 4x - 3 = 0', 'rozwiąż 6x^2 - 13x + 6 = 0', 'rozwiąż x^2 - x/2 - 3 = 0',
+    'rozwiąż 3^(2x-1) = 27^(x-2)', 'rozwiąż 4^(x+1) = 8^(x-1)', 'rozwiąż 9^x = 1/27', 'uprość 1/(√3 - 1)', 'uprość 2/(√5 + √2)', 'uprość 3/√6', 'uprość sin(2x)/cos(x)', 'uprość sin(2x)/sin(x)', 'uprość (1 - cos(x)^2)/sin(x)', 'uprość (1 - sin(x)^2)/cos(x)',
+    'rozwiąż z^2 + 2z + 5 = 0', 'rozwiąż -2x + 3 > 7', 'rozwiąż -x/2 + 1 <= 4', 'rozwiąż 5x - 7 = 2x + 8',
+    // recenzja PR #55
+    'uprość 3/(-2√5)', 'uprość 1/(-2√5)', 'uprość 1/(-√3)', 'uprość 2/(3-√5)', 'uprość √2/(-√5)', 'uprość (1+√2)/(-3√7)', 'uprość 1/(√2-1)+1/(√2+1)', 'uprość √12+√27', 'rozwiąż 2^(2x) - 5*2^x + 4 = 0', 'rozwiąż (x-1)(x^2+1)=0',
+    'rozwiąż x^3+x=0', 'rozwiąż x^4+x^2-6=0', 'rozwiąż (x^2+1)(x^2-4)=0', 'rozwiąż x^4-5x^2+4=0', 'rozwiąż |x-2|>3; x>0', 'rozwiąż |2x+1|>=3; x>0', 'rozwiąż |x-2|=3; x>0', 'rozwiąż x^2-5x<-6; x>0', 'rozwiąż (x-1)/(x+2)>1; x<5', 'rozwiąż 2x>6; x<10',
+    'rozwiąż |x-2|<3', 'rozwiąż |2x+1|<=5', 'rozwiąż x+y+z=1; x+y+z=2; x-y=0', 'rozwiąż x+y+z=6; x-y+z=2; 2x+y-z=1', 'rozwiąż x_1 + x_2 = 5; x_1 - x_2 = 1', 'rozwiąż x + x_1 = 5; x - x_1 = 1', 'rozwiąż 2x^2-5x+1=0', 'rozwiąż x^2-3x+1=0', 'rozwiąż x^2/2-3x/2+1=0', 'rozwiąż x^2/2-3x+1=0',
+    'rozwiąż x^2/2-3x/2-1/8=0', 'rozwiąż x+y=3; x-y=1; 2x+y=9', 'rozwiąż x_1^2+1=0', 'rozwiąż i^2+1=0', 'rozwiąż -2x_1+3>7', 'rozwiąż 2^x=7', 'rozwiąż e^x=-2', 'rozwiąż |x|=0', 'rozwiąż |x|<-1', 'rozwiąż √x=-1',
+    'rozwiąż 2x+2y=10; 3x-5y=2', 'rozwiąż x/2+y=3; x-2y=1', 'rozwiąż x^2+y=5; x+y=3', 'rozwiąż √(x+3)=x-3', 'rozwiąż √(2x+1)=3', 'rozwiąż (x+1)/(x-2)>=0', 'rozwiąż x+1=x+1', 'rozwiąż x+3=5', 'rozwiąż 2x=6; x=3', 'rozwiąż x+y=2; 2x+2y=4',
+    'rozwiąż x_1+2=5', 'rozwiąż 2x_1^2-7x_1+3=0', 'rozwiąż x_1^2-5x_1+6=0', 'rozwiąż 2^(x+1)=8', 'rozwiąż log_2(x+1)=3', 'rozwiąż log_3(x)=log_3(2x-5)', 'rozwiąż x^4-13x^2+36=0', 'rozwiąż x^4-7x^2+10=0', 'rozwiąż x^4+5x^2+6=0', 'rozwiąż 2sin(x)^2-sin(x)-1=0',
+    'rozwiąż x_1+x_2+x_3=6; x_1-x_2=0; 2x_1+x_3=5', 'rozwiąż 3x=6; 2y=8', 'rozwiąż x=2; x+y=5',
+    // recenzja PR #53
+    'ln(-1)+i', '(-1)^i', '-z^2 + 2z - 5 = 0 w C', 'x^2/4+1=0 w C', 'arg(2+2i)', 'arg(3-3i)', 'arg(1+i/2)', 'conj(e^i)', '|1+e^i|', '(1+i)/(cos(pi/5)+i*sin(pi/5))', '(e^i)^2', 'e^i * e^(i*pi/3)', '(1+i)^8', 'suma szeregu (1-n)/(n^3+1)', 'suma szeregu (-1-1)/n^2', 'suma szeregu (1-2/n)^(n^2)', 'suma szeregu (-1)^n*(1-2/n)/n^2', 'suma szeregu (n-7)^2/n^4', 'suma szeregu Σ(n=600..∞) 1/n^5', 'szereg Taylora x^3 w 100', 'szereg Taylora 1000000*x^2+x', 'szereg Taylora e^(20x) do rzędu 1', 'szereg Taylora sin(x^2) do rzędu 1', 'szereg Taylora e^(x^6)', 'szereg Taylora sqrt(x^4)', 'szereg Taylora sin(u^2)', "y'' + y = e^x + e^(2x) + e^(3x) + e^(4x) + e^(5x) + e^(6x) + sin(x)", '[[1,2],[3,4]]^3', '2dy/dx = x', '(dy/dx) = 2x'];
 const queries = [...new Set(require(path.join(root, 'test', 'limits-zestaw.json')).concat(require(path.join(root, 'test', 'limits-zestaw-listopad.json'))).map((/** @type {{input: string}} */ z) => z.input)
     .concat([...html.matchAll(/data-command="([^"]*)"/g)].map(m => decode(m[1])))
     .concat([...defs.matchAll(/command: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")))

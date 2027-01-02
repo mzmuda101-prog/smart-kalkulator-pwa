@@ -10,6 +10,7 @@
     'use strict';
 
     const SLOT_CH = '\u25A1'; // □
+    const FNS = /** @type {any} */ (typeof window !== 'undefined' && window.MATM0_FNS) || require('./math-fns.js');
 
     /**
      * @typedef {'frac'|'pow'|'sub'|'sqrt'|'nroot'|'abs'|'paren'|'fn'|'logb'|'lim'|'deriv'|'integral'|'sum'|'prod'|'comb'|'mixed'|'rows'|'cmd'|'seq'|'dms'|'matrix'} BlockKind
@@ -393,7 +394,7 @@
                     /** @type {string[]} */ const cells = [];
                     for (let ci = 0; ci < cols; ci++) {
                         const sl = n.slots[ri * cols + ci];
-                        if (sl) cells.push(r(sl));
+                        if (sl) cells.push(r(sl).replace(CELL_COMMA_RE, '$1.')); // „1,5” w polu to jedna liczba, a przecinek w zapisie oddziela pola
                     }
                     rowStrs.push('[' + cells.join(', ') + ']');
                 }
@@ -517,6 +518,22 @@
         if (top.slotIdx > 0) { const p = top.parentBlock.slots[top.slotIdx - 1]; return withCursor(st, { slotId: p.id, index: p.items.length }); }
         return withCursor(st, { slotId: top.grandSlot.id, index: top.blockIdx });
     }
+    /** Pisanie liniowe: wychodzi z kolejnych mianowników, wykładników i indeksów, na których końcu stoi kursor, póki ends mówi, że są skończone.
+     * @param {EditorState} st @param {(kind: 'den'|'exp'|'sub', text: string, hasNext: boolean) => boolean} ends hasNext: za blokiem coś już stoi @returns {EditorState} */
+    function exitFields(st, ends) {
+        const path = findPath(st.tree, st.cursor.slotId);
+        if (!path || path.length < 2) return st;
+        const m = toExprMap(st.tree);
+        let cur = st.cursor;
+        for (let i = path.length - 1; i >= 1; i--) {
+            const fr = path[i], name = fr.slot.name, pk = fr.parentBlock && fr.parentBlock.kind, sp = m.slots[fr.slot.id];
+            const kind = (pk === 'frac' || pk === 'mixed') && name === 'den' ? 'den' : pk === 'pow' && name === 'exp' ? 'exp' : pk === 'sub' && name === 'sub' ? 'sub' : null;
+            if (!kind || !fr.grandSlot || cur.index !== fr.slot.items.length) break;
+            if (!ends(kind, m.expr.slice(sp.start, sp.end), fr.blockIdx + 1 < fr.grandSlot.items.length)) break;
+            cur = { slotId: fr.grandSlot.id, index: fr.blockIdx + 1 };
+        }
+        return cur === st.cursor ? st : withCursor(st, cur);
+    }
     /** @param {EditorState} st @param {'up'|'down'} dir @returns {EditorState} */
     function moveVertical(st, dir) {
         const path = findPath(st.tree, st.cursor.slotId);
@@ -591,12 +608,23 @@
     function pullPrevCount(items, idx, mode) {
         if (idx <= 0) return 0;
         const last = items[idx - 1];
-        if (isBlock(last)) return NON_WRAP_KINDS.has(last.kind) ? 0 : 1;
+        if (isBlock(last)) {
+            const pw = mode === 'term' && last.kind === 'paren' ? items[idx - 2] : null, base = pw && isBlock(pw) && pw.kind === 'pow' ? pw.slots[0].items : [];
+            if (base.length === 1 && !isBlock(base[0])) { // [EN] sin^(2)(30)/2: licznikiem jest cała funkcja, nie sam nawias
+                let k = idx - 2, word = base[0].value;
+                while (k > 0 && !isBlock(items[k - 1]) && /^[a-z]$/i.test(/** @type {LeafNode} */ (items[k - 1]).value)) word = /** @type {LeafNode} */ (items[--k]).value + word;
+                if (FN_LIST.includes(word.toLowerCase())) return idx - k;
+            }
+            return NON_WRAP_KINDS.has(last.kind) ? 0 : 1;
+        }
         if (OP_STOP_RE.test(last.value)) return 0;
         if (/^[0-9.,]$/.test(last.value)) {
             let k = idx - 1;
             while (k > 0 && !isBlock(items[k - 1]) && /^[0-9.,]$/.test(/** @type {LeafNode} */ (items[k - 1]).value)) k--;
-            return idx - k;
+            // [EN] zapis naukowy to jedna liczba: 2e-3/4 = (2e-3)/4, 2e-3^2 = (2e-3)^2
+            const tail = items.slice(0, k).map((it) => (isBlock(it) ? ' ' : it.value)).join('|');
+            const sci = /(?:^|[^\w.,|]\|)(\d(?:\|[\d.,])*\|e(?:\|[+-])?)$/i.exec(tail);
+            return idx - k + (sci ? sci[1].split('|').length : 0);
         }
         if (mode === 'term') {
             let k = idx - 1;
@@ -842,6 +870,7 @@
     /** @typedef {{ start: number, end: number, empty: boolean, offsets: number[] }} SlotExprSpan */
     const MK_OPEN = '\uE000';
     const MK_CLOSE = '\uE001';
+    const CELL_COMMA_RE = /(\d(?:\uE000[^\uE001]*\uE001)*),(?=(?:\uE000[^\uE001]*\uE001)*\d)/g; // „1,5” ze znacznikami pozycji między znakami
 
     /** Buduje tekst wyrażenia oraz dokładne mapowanie pozycji każdego slotu i indeksu (jedno źródło prawdy).
      * @param {Tree} tree @returns {{ expr: string, slots: Record<string, SlotExprSpan> }} */
@@ -868,7 +897,7 @@
                 const it = sl.items[i];
                 if (!isBlock(it)) { out += it.value === 'mod' ? ' mod ' : it.value; continue; }
                 let s = NODE_SPECS[it.kind].toExpr(it, renderSlot);
-                if (it.kind === 'frac' && i > 0 && !isBlock(sl.items[i - 1]) && /^[/÷:^]$/.test(/** @type {LeafNode} */ (sl.items[i - 1]).value)) s = '(' + s + ')';
+                if (it.kind === 'frac' && /(?:[/÷:^]|:[−-])$/.test(sl.items.slice(Math.max(0, i - 2), i).map((x) => (isBlock(x) ? 'B' : x.value)).join(''))) s = '(' + s + ')';
                 out += s;
             }
             out += MK_OPEN + 'A:' + sl.id + ':' + sl.items.length + MK_CLOSE + MK_OPEN + 'Z:' + sl.id + MK_CLOSE;
@@ -949,6 +978,27 @@
             }
         }
         return best ? { slotId: best.slotId, index: best.index } : { slotId: tree.root.id, index: tree.root.items.length };
+    }
+
+    /** Dokąd po edycji drzewa trafił znak, który w tekście starego stał na pozycji pos; -1, gdy już go nie ma.
+     * @param {Tree} oldTree @param {Tree} newTree @param {number} pos @returns {number} */
+    function trackPos(oldTree, newTree, pos) {
+        /** @param {Tree} tree @param {(leaf: Item, at: number) => boolean} test @returns {{ id: string, at: number } | null} */
+        function leafWhere(tree, test) {
+            const slots = toExprMap(tree).slots;
+            /** @param {Slot} sl @returns {{ id: string, at: number } | null} */
+            const walk = (sl) => {
+                for (let i = 0; i < sl.items.length; i++) {
+                    const it = sl.items[i], at = slots[sl.id] ? slots[sl.id].offsets[i] : undefined;
+                    if (!isBlock(it)) { if (at !== undefined && test(it, at)) return { id: it.id, at: at }; continue; }
+                    for (const sub of it.slots) { const hit = walk(sub); if (hit) return hit; }
+                }
+                return null;
+            };
+            return walk(tree.root);
+        }
+        const old = leafWhere(oldTree, (it, at) => at === pos), now = old && leafWhere(newTree, (it) => it.id === old.id);
+        return now ? now.at : -1;
     }
 
     /** Dopasowuje stabilne ID starego drzewa do odbudowanego (np. po fromExpr), aby FormulaFlow zachował ciągłość ruchu.
@@ -1039,7 +1089,7 @@
     /** @param {string} s */
     const fold = (s) => String(s || '').toLowerCase().replace(/[ąćęłńóśźż]/g, (c) => PL_FOLD[c] || c);
     const NL_NON_MATH_RE = /\d{1,2}:\d{2}|(?:^|[^a-z])(?:pogoda|prognoza|weather|forecast|temperatura|odczuwalna|dojazd|trasa|jutro|pojutrze|wczoraj|dzis|dzisiaj|czas|godzina|akcje|gielda|kurs|dni|godzin|minut|tygodni|miesiecy|lat|brutto|netto|vat|pit|pensja|rabat|rabatu|napiwek|przelicz|zamien|podziel)(?![a-z])/;
-    const UNIT_RE = /(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|hPa|kPa|MPa|bar|mbar|psi|atm|kN|mN|mV|kV|mA|kA|ohm|kohm|mohm|Ω|kΩ|MΩ|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż]|\s*\()/i;
+    const UNIT_RE = /(?:^|[\d\s/·*])(?:kg|mg|dg|dkg|km|cm|mm|dm|um|nm|ml|dl|cl|hl|kWh|MWh|Wh|kJ|MJ|GJ|kW|MW|GW|mW|Hz|kHz|MHz|GHz|Pa|hPa|kPa|MPa|bar|mbar|psi|atm|kN|mN|mV|kV|mA|kA|ohm|kohm|mohm|Ω|kΩ|MΩ|mph|kph|kmh|lb|lbs|oz|ft|yd|mi|min|sek|sec|ms|px|pt|dpi|ppi|MiB|GiB|KiB|MB|GB|KB|TB|zł|pln|eur|usd|gbp|chf)(?![a-ząćęłńóśźż]|\s*\()/i;
     const FN_LIST = [
         'arccosec', 'arccsc', 'arcsec', 'arcsin', 'arccos', 'arcctg', 'arccot', 'arctgh', 'arcoth', 'arctg', 'arctan',
         'arsinh', 'arcosh', 'artgh', 'artanh', 'arsech', 'arcsch', 'odchylenie', 'wariancja', 'mediana', 'nthroot',
@@ -1134,12 +1184,28 @@
         return hit;
     }
 
+    /** „max(1, 2)” w komórce macierzy → „max(1; 2)”: drzewo nie pamięta spacji, a „1,2” w komórce to liczba 1,2. Długość bez zmian.
+     * @param {string} s @returns {string} */
+    function argSemis(s) {
+        if (!/\[[\s\S]*(?:max|min)\(/i.test(s)) return s;
+        /** @type {boolean[]} */ const fn = [];
+        let out = '', cell = 0;
+        for (let i = 0; i < s.length; i++) {
+            const c = s[i];
+            if (c === '[') cell++; else if (c === ']') cell--;
+            else if (c === '(') fn.push(/(?:^|[^a-zA-ZÀ-ſ_])(?:max|min)$/i.test(s.slice(0, i)));
+            else if (c === ')') fn.pop();
+            out += c === ',' && cell > 0 && fn[fn.length - 1] && /\s/.test(s.charAt(i + 1)) ? ';' : c;
+        }
+        return out;
+    }
+
     /** @param {string} raw @returns {Tree | null} */
     function fromExpr(raw) {
         if (raw == null) return null;
-        const src = String(raw).trim();
+        const src = argSemis(String(raw).trim());
         if (!src) return createTree();
-        if (!hasBalancedDelims(src) || NL_NON_MATH_RE.test(fold(src)) || UNIT_RE.test(src)) return null;
+        if (!hasBalancedDelims(src) || NL_NON_MATH_RE.test(fold(src)) || UNIT_RE.test(src) || FNS.unitSlash(src) || FNS.mixedCommas(src)) return null;
 
         /** @param {string} s @returns {Item[] | null} */
         function parseSlotItems(s) {
@@ -1249,7 +1315,8 @@
                         const matInner = s.slice(i + 1, cl).trim();
                         const rowStrs = splitTopLevel(matInner, ',').map((r) => r.trim());
                         if (rowStrs.length >= 1 && rowStrs.length <= 6 && rowStrs.every((r) => r.startsWith('[') && findClose(r, 0) === r.length - 1)) {
-                            const parsedRows = rowStrs.map((r) => splitTopLevel(r.slice(1, -1), ','));
+                            const parsedRows = FNS.matrixCells(rowStrs.map((r) => r.slice(1, -1)));
+                            if (!parsedRows) return null; // „1,5, 2”: drzewo zgubiłoby spację i z 1,5 zrobiło 1 i 5
                             const cols = parsedRows[0].length;
                             if (cols >= 1 && cols <= 6 && parsedRows.every((pr) => pr.length === cols)) {
                                 /** @type {Slot[]} */ const mSlots = [];
@@ -1268,6 +1335,7 @@
                             }
                         }
                     }
+                    if (c === '[' && !FNS.matrixCells([s.slice(i + 1, cl)])) return null; // wektor „[1,5, 2]”, jak wyżej
                     const inner = parseSlotItems(s.slice(i + 1, cl));
                     if (!inner) return null;
                     i = cl + 1;
@@ -1487,17 +1555,31 @@
         return rootItems ? { root: makeSlot('root', rootItems) } : null;
     }
 
+    /** Zapis do POKAZANIA (historia, szary wiersz, wykres): „(10)/(4)” → „10/4”, „x^(2)” → „x^2”. Nawias znika tylko wokół jednej liczby
+     *  lub litery i tylko tam, gdzie nic nie skleja: nie po liczbie, literze, nawiasie (mnożenie, argument funkcji) i nie przed nimi.
+     *  toExpr zostaje z nawiasami, bo od niego liczą się pozycje kursora.
+     * @param {string} s @returns {string} */
+    function prettyExpr(s) {
+        return String(s || '').replace(/\(([0-9]+(?:[.,][0-9]+)?|[a-zπ])\)/gi, (m, v, at, all) => {
+            const prev = all.slice(0, at).trimEnd().slice(-1), rest = all.slice(at + m.length);
+            if (prev && !/[-+−*×·÷/=<>≤≥≠(;^]/.test(prev)) return m;
+            // silnik zjada spacje: „2^(3) 3” → „2^33”, „x^(n) x” → „x^nx”; „x^(2) dx” zostaje czytelne
+            const tight = prev === '^' && /[0-9]/.test(v) && !/^\s+[0-9.,]/.test(rest);
+            return /^[\p{L}\p{N}_(.,°√∛∜□'′]/u.test(tight ? rest : rest.trimStart()) ? m : v;
+        });
+    }
+
     const API = {
         SLOT: SLOT_CH, NODE_SPECS: NODE_SPECS,
         createTree: createTree, createState: createState, cloneTree: cloneTree, isTreeEmpty: isTreeEmpty,
         findSlot: findSlot, findPath: findPath, setCursor: withCursor,
         insertChar: insertChar, insertText: insertText, insertNode: insertNode, insertTemplate: insertTemplate,
-        moveLeft: moveLeft, moveRight: moveRight, moveUp: moveUp, moveDown: moveDown,
+        moveLeft: moveLeft, moveRight: moveRight, moveUp: moveUp, moveDown: moveDown, exitFields: exitFields,
         nextPlaceholder: nextPlaceholder, prevPlaceholder: prevPlaceholder,
         backspace: backspace, newRow: newRow, undo: undo, redo: redo,
         toLatex: toLatex, toExpr: toExpr, toExprMap: toExprMap,
         cursorToRange: cursorToRange, cursorFromRange: cursorFromRange,
-        reconcileIds: reconcileIds, fromExpr: fromExpr,
+        reconcileIds: reconcileIds, fromExpr: fromExpr, trackPos: trackPos, prettyExpr: prettyExpr,
     };
     if (typeof window !== 'undefined') /** @type {any} */ (window).MATM0_FTREE = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;

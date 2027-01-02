@@ -99,7 +99,7 @@ window.CALC_LAYOUT_TUNE = {
                 // Poniżej compactViewportPx — scroll palcem zamiast ściskania klawiatury do zera.
                 // Realne telefony (SE 568+, standard 667+) zwykle bez scrolla.
                 enabled: false, // wymuszone gdy visibleH < compactViewportPx lub wynik > maxPx
-                compactViewportPx: 500, // widoczna wys. panelu — próg „ekstremalnie mały"
+                compactViewportPx: 440, // widoczna wys. panelu (320×568 ma ok. 460 i mieści się dzięki ciaśniejszym paskom w styles.css) — próg „ekstremalnie mały"
                 keypadMinPx: 280, // min. wys. klawiatury gdy scroll aktywny
                 belowPx: 0,
                 belowShare: 0,
@@ -440,10 +440,17 @@ function _resolveCalcAvailHeightDetail(panel, card, tune) {
     tune = tune || window.getCalcLayoutTuneSection();
     var isDesktop = _calcVW >= 640;
     var mode = tune.availHeightMode || (isDesktop ? 'viewport' : 'panel');
-    if (mode === 'panel' && panel && panel.clientHeight >= 120) {
+    // [EN] Przy przewijaniu panel ma height: auto i rośnie do treści; mierzony wtedy wychodził poza próg, przewijanie gasło i tak w kółko.
+    //      Miejsce, które naprawdę jest, podaje pojemnik.
+    var panelH = panel ? panel.clientHeight : 0;
+    if (mode === 'panel' && panel && panel.parentElement && document.body.classList.contains('calc-panel-scroll')) {
+        var pcs = getComputedStyle(panel.parentElement);
+        panelH = panel.parentElement.clientHeight - (parseFloat(pcs.paddingTop) || 0) - (parseFloat(pcs.paddingBottom) || 0);
+    }
+    if (mode === 'panel' && panelH >= 120) {
         return {
-            height: panel.clientHeight,
-            visibleH: panel.clientHeight,
+            height: panelH,
+            visibleH: panelH,
             overflowPx: 0,
             mode: 'panel',
             allowScrollOverflow: false,
@@ -551,6 +558,7 @@ window.applyCalcLayoutTuneTokens = function applyCalcLayoutTuneTokens(card, tune
     var exprMin = tune.exprMinHeight != null ? tune.exprMinHeight : 44;
     var padY = tune.displayPadY != null ? tune.displayPadY : 12;
     var padX = tune.displayPadX != null ? tune.displayPadX : 14;
+    if (window.calcViewportWidth() < 360) padX = Math.min(padX, 10); // [EN] najwęższy telefon: 8 px więcej na długie działanie w dwóch linijkach po 16 px
     card.style.setProperty('--calc-expr-min', exprMin + 'px');
     card.style.setProperty('--calc-display-gap', (tune.exprResultGap != null ? tune.exprResultGap : 6) + 'px');
     card.style.setProperty('--calc-grid-gap', (tune.gridGapPx != null ? tune.gridGapPx : 8) + 'px');
@@ -588,7 +596,7 @@ window.previewCalcDisplayCurve = function previewCalcDisplayCurve(from, to, step
     step = step != null ? step : 40;
     var rows = [];
     for (var h = from; h <= to; h += step) {
-        var b = resolveCalcDisplayBudget(h, false, t);
+        var b = window.resolveCalcDisplayBudget(h, false, t);
         rows.push({
             panelPx: h,
             mode: b.heightMode,
@@ -616,7 +624,7 @@ window.plotCalcDisplayCurve = function plotCalcDisplayCurve(from, to, width, sec
     var yMax = c.maxPx != null ? c.maxPx : 200;
     var lines = ['displayCurve (' + (c.heightMode || 'share') + ')', ''];
     for (var h = from; h <= to; h += Math.round((to - from) / 10) || 40) {
-        var b = resolveCalcDisplayBudget(h, false, t);
+        var b = window.resolveCalcDisplayBudget(h, false, t);
         var n = Math.round((b.height - yMin) / (yMax - yMin) * width);
         lines.push(String(h).padStart(4) + ' |' + '#'.repeat(Math.max(0, Math.min(width, n))).padEnd(width)
             + '| ' + b.height + 'px ' + b.sharePct + ' (' + b.limit + ')');
@@ -639,7 +647,7 @@ window.previewKeypadFontCurve = function previewKeypadFontCurve(from, to, step, 
     var rows = [];
     for (var h = from; h <= to; h += step) {
         var rowH = Math.round((h * 0.65) / 5);
-        var scale = resolveKeypadFontScale(h, rowH / rowBase, t);
+        var scale = window.resolveKeypadFontScale(h, rowH / rowBase, t);
         rows.push({
             panelPx: h,
             estRowPx: rowH,
@@ -664,17 +672,18 @@ window.previewCurrentCalcLayout = function previewCurrentCalcLayout() {
         : { height: window.resolveCalcAvailHeight(panel, card, t), visibleH: 0, overflowPx: 0 };
     var availH = availDetail.height;
     var calcResultEl = document.getElementById('calcResult');
-    var isTyping = !!(document.getElementById('calcExpr') && document.getElementById('calcExpr').value);
+    var exprEl = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('calcExpr'));
+    var isTyping = !!(exprEl && exprEl.value);
     var wrapLines = calcResultEl && calcResultEl.textContent
         ? (calcResultEl.textContent.match(/\n/g) || []).length + 1
         : 1;
-    var budget = resolveCalcDisplayBudget(availH, isTyping, t, {
+    var budget = window.resolveCalcDisplayBudget(availH, isTyping, t, {
         resultExtraLines: Math.max(0, wrapLines - 1),
         resultLinePx: display && display.clientHeight > 0 && wrapLines > 1
             ? Math.ceil(display.clientHeight / wrapLines) : 0,
     });
     var rowH = btn ? Math.round(btn.getBoundingClientRect().height) : 0;
-    var btnScale = resolveKeypadFontScale(availH, rowH / (t.btnRowBase || 56), t);
+    var btnScale = window.resolveKeypadFontScale(availH, rowH / (t.btnRowBase || 56), t);
     var baseRem = t.keypadFont && t.keypadFont.baseRem != null ? t.keypadFont.baseRem : 1.35;
     var cardH = card ? card.clientHeight : 0;
     var gapResolved = _resolveResultGaps((window.CALC_LAYOUT_TUNE && window.CALC_LAYOUT_TUNE.resultGaps) || {});

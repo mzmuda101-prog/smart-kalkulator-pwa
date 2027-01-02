@@ -101,20 +101,21 @@
             'węzeł': 1852 / 3600, 'węzły': 1852 / 3600, 'węzłów': 1852 / 3600,
             wezel: 1852 / 3600, wezly: 1852 / 3600, wezlow: 1852 / 3600,
         } },
-        // Moc (W = J/s) i energia (J = kg·m²/s²). Pomijamy mW/mWh (kolizja case-insensitive z MW/MWh),
-        // KM (kolizja z km) i cal (kolizja z cal = inch w length).
+        // Moc (W = J/s) i energia (J = kg·m²/s²). mW/mWh/mJ… różnią się od MW/MWh/MJ tylko wielkością litery → SI_CASE niżej.
+        // Pomijamy KM (kolizja z km) i cal (kolizja z cal = inch w length).
         power: { base: 'W', units: {
             W: 1, kW: 1000, MW: 1e6, GW: 1e9,
             wat: 1, waty: 1, watow: 1, 'watów': 1, watach: 1, watt: 1, watts: 1,
             kilowat: 1000, kilowaty: 1000, kilowatow: 1000, 'kilowatów': 1000, kilowatach: 1000,
             megawat: 1e6, megawaty: 1e6, megawatow: 1e6,
+            miliwat: 0.001, miliwaty: 0.001, miliwatow: 0.001, 'miliwatów': 0.001, miliwatach: 0.001,
             hp: 745.6998715822702,
         } },
         energy: { base: 'J', units: {
             J: 1, kJ: 1000, MJ: 1e6, GJ: 1e9,
             dzul: 1, dzule: 1, dzuli: 1, dzulach: 1, 'dżul': 1, 'dżule': 1, 'dżuli': 1, 'dżulach': 1, joule: 1, joules: 1,
-            kilodzul: 1000, megadzul: 1e6,
-            Wh: 3600, kWh: 3600000, MWh: 3600000000, Ws: 1,
+            kilodzul: 1000, megadzul: 1e6, milidzul: 0.001,
+            Wh: 3600, kWh: 3600000, MWh: 3600000000, Ws: 1, miliwatogodzina: 3.6,
             kcal: 4184, kilokaloria: 4184, kilokalorie: 4184, kilokalorii: 4184, kilokaloriach: 4184,
             kaloria: 4.184, kalorie: 4.184, kalorii: 4.184, kaloriach: 4.184,
         } },
@@ -127,30 +128,38 @@
             paskal: 1, paskale: 1, paskali: 1, paskalach: 1, pascal: 1, pascals: 1,
             hektopaskal: 100, hektopaskale: 100, hektopaskali: 100,
             kilopaskal: 1000, kilopaskale: 1000, kilopaskali: 1000,
-            megapaskal: 1e6, megapaskale: 1e6, megapaskali: 1e6,
+            megapaskal: 1e6, megapaskale: 1e6, megapaskali: 1e6, milipaskal: 0.001,
         } },
         force: { base: 'N', units: {
             mN: 0.001, N: 1, kN: 1000,
             niuton: 1, niutony: 1, niutonow: 1, 'niutonów': 1, niutonach: 1, newton: 1, newtons: 1,
-            kiloniuton: 1000, kiloniutony: 1000, kiloniutonow: 1000, 'kiloniutonów': 1000,
+            kiloniuton: 1000, kiloniutony: 1000, kiloniutonow: 1000, 'kiloniutonów': 1000, meganiuton: 1e6,
         } },
         voltage: { base: 'V', units: {
             mV: 0.001, V: 1, kV: 1000,
             wolt: 1, wolty: 1, woltow: 1, 'woltów': 1, woltach: 1, volt: 1, volts: 1,
             miliwolt: 0.001, miliwolty: 0.001, miliwoltow: 0.001,
-            kilowolt: 1000, kilowolty: 1000, kilowoltow: 1000,
+            kilowolt: 1000, kilowolty: 1000, kilowoltow: 1000, megawolt: 1e6,
         } },
         current: { base: 'A', units: {
             mA: 0.001, A: 1, kA: 1000,
             amper: 1, ampery: 1, amperow: 1, 'amperów': 1, amperach: 1, amp: 1, amps: 1, ampere: 1, amperes: 1,
             miliamper: 0.001, miliampery: 0.001, miliamperow: 0.001, 'miliamperów': 0.001,
-            kiloamper: 1000, kiloampery: 1000, kiloamperow: 1000,
+            kiloamper: 1000, kiloampery: 1000, kiloamperow: 1000, megaamper: 1e6,
         } },
         resistance: { base: 'Ω', units: {
             'Ω': 1, 'kΩ': 1000, 'MΩ': 1e6,
             ohm: 1, ohms: 1, om: 1, omy: 1, omow: 1, 'omów': 1, omach: 1,
-            kohm: 1000, kiloom: 1000, mohm: 1e6, megaom: 1e6,
+            kohm: 1000, kiloom: 1000, mohm: 1e6, megaom: 1e6, miliom: 0.001,
         } },
+    };
+
+    /* Przedrostki, w których o wartości decyduje wielkość litery (5 mW to nie 5 MW). Silnik dopasowuje jednostki
+       małymi literami, więc DOKŁADNIE tak zapisany symbol zamienia najpierw na słowo. Zapis potoczny („5 mw”, „5 mohm”)
+       zostaje przy częstszej jednostce z tabeli. Bez Mm i Ms: to prawie zawsze literówka w mm i ms. */
+    var SI_CASE = {
+        mW: 'miliwat', mWh: 'miliwatogodzina', mJ: 'milidzul', mPa: 'milipaskal', kN: 'kiloniuton',
+        mOhm: 'miliom', 'm\u03A9': 'miliom', 'm\u2126': 'miliom', MN: 'meganiuton', MV: 'megawolt', MA: 'megaamper', Mg: 't',
     };
 
     /* Rozwlekłe aliasy wejściowe (odmiana PL, nazwy EN) → symbol pokazywany w wyniku.
@@ -180,6 +189,8 @@
         wat: 'W', waty: 'W', watow: 'W', 'watów': 'W', watach: 'W', watt: 'W', watts: 'W',
         kilowat: 'kW', kilowaty: 'kW', kilowatow: 'kW', 'kilowatów': 'kW', kilowatach: 'kW',
         megawat: 'MW', megawaty: 'MW', megawatow: 'MW',
+        miliwat: 'mW', miliwaty: 'mW', miliwatow: 'mW', 'miliwatów': 'mW', miliwatach: 'mW',
+        miliwatogodzina: 'mWh', milidzul: 'mJ', milipaskal: 'mPa', meganiuton: 'MN', megawolt: 'MV', megaamper: 'MA', miliom: 'mΩ',
         j: 'J', kj: 'kJ', mj: 'MJ', gj: 'GJ',
         dzul: 'J', dzule: 'J', dzuli: 'J', dzulach: 'J', 'dżul': 'J', 'dżule': 'J', 'dżuli': 'J', 'dżulach': 'J', joule: 'J', joules: 'J',
         kilodzul: 'kJ', megadzul: 'MJ',
@@ -522,6 +533,7 @@
         PL_MONTHS: PL_MONTHS,
         EN_MONTHS: EN_MONTHS,
         UNIT_DISPLAY_ALIAS: UNIT_DISPLAY_ALIAS,
+        SI_CASE: SI_CASE,
         PL_WEEKDAYS: PL_WEEKDAYS,
         CUR_ALIAS: CUR_ALIAS,
         CUR_DISPLAY_SYM: CUR_DISPLAY_SYM,

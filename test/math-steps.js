@@ -142,7 +142,7 @@ ok('3e: wielomian W(1) = 0', st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0').some(x => 
 // uwagi „słabego ucznia” (3e-1)
 ok('3e: 4/6 + 5/6 → 9/6 → skracam do 3/2', has('kroki 2/3 + 5/6', 'Dodaję liczniki', '⦃4/6⦄ + ⦅5/6⦆ = (⦃4⦄ + ⦅5⦆)/6 = 9/6') && has('kroki 2/3 + 5/6', 'Skracam ułamek', '9/6 = (3 · 3)/(3 · 2) = 3/2'), st('kroki 2/3 + 5/6'));
 ok('3e: bez (5 · 1)/(6 · 1)', !st('kroki 2/3 + 5/6').some(x => x.math.includes('· 1)')), st('kroki 2/3 + 5/6'));
-ok('3e: rozwiązania z pierwiastkiem — podstawienie podkreślone', st('rozwiąż x^2 - 2x - 1 = 0').some(x => x.math.includes('x₁ = ⟦(2 − 2√2) / (2 · 1)⟧ = 1 − √2')), st('rozwiąż x^2 - 2x - 1 = 0'));
+ok('3e: rozwiązania z pierwiastkiem — podstawienie podkreślone', st('rozwiąż x^2 - 2x - 1 = 0').some(x => x.math.includes('x₁ = ⟦(−(−2) − 2√2) / (2 · 1)⟧ = (2 − 2√2)/2 = 1 − √2')), st('rozwiąż x^2 - 2x - 1 = 0'));
 ok('2c S50: kwadrat sumy ze wzoru, kolor bez + 2x, dymek z a i b', has('uprość (x + 1)^2 + 2x', 'Rozpisuję kwadrat sumy', '(x + 1)² = ⟦x² + 2 · x · 1 + 1²⟧\n(x + 1)² + 2x = x² + 2 · x · 1 + 1² + 2x')
     && st('uprość (x + 1)^2 + 2x').some(x => x.formula && x.formula.here === 'a = x, b = 1'), st('uprość (x + 1)^2 + 2x'));
 ok('3e: x² + 1 = 0 — przeniesienie nazwane', has('rozwiąż x^2 + 1 = 0', 'Przenoszę liczbę na prawo', 'x² = −1'), st('rozwiąż x^2 + 1 = 0'));
@@ -198,7 +198,7 @@ pass += 3;
     const Y = 'rozwiąż 5 = 2x - 7';
     ok('3g: x tylko po prawej — zamieniam strony', has(Y, 'Zamieniam strony', '2x − 7 = 5') && has(Y, 'Przenoszę liczby na prawo', '2x = 5 + 7') && !st(Y).some(x => /−2x/.test(x.math)), st(Y));
     const Z = 'rozwiąż x/2 + 1 = 3';
-    ok('3g: x/2 — bez pustego kroku, mnożę przez 2', !has(Z, 'Porządkuję i redukuję wyrazy podobne') && has(Z, 'Mnożę obie strony przez 2', 'x = 2 · 2 = 4'), st(Z));
+    ok('3g: x/2 + 1 = 3 — bez pustego kroku, od razu mnożę przez 2', !has(Z, 'Porządkuję i redukuję wyrazy podobne') && st(Z)[1].label === 'Mnożę obie strony przez 2' && /x \+ 2 = 6$/.test(st(Z)[1].math), st(Z));
     ok('3g: (2/3)x = 4 — mnożę przez 3/2', has('rozwiąż 2x/3 = 4', 'Mnożę obie strony przez 3/2', 'x = 4 · 3/2 = 6'), st('rozwiąż 2x/3 = 4'));
     ok('3g: −x = 4 — zmieniam znak, nie dzielę przez −1', has('rozwiąż 7 = 3 - x', 'Zmieniam znak obu stron', 'x = −4'), st('rozwiąż 7 = 3 - x'));
     ok('3g: Bezout — przejście do drugiego czynnika', S.run('rozwiąż x^3 - 6x^2 + 11x - 6 = 0').explain.methods[1].steps.some(x => x.label === 'Przyrównuję każdy czynnik do zera' && x.math === 'x − 1 = 0 lub x² − 5x + 6 = 0\nx = 1 lub x² − 5x + 6 = 0'));
@@ -207,7 +207,7 @@ pass += 3;
         && has(W, 'Przyrównuję każdy czynnik do zera', 'x = 0 lub x − 3 = 0\nx = 0 lub x = 3'), st(W));
     ok('3g: delta z rachunkiem 25 − 24', has(q2, 'Liczę deltę', 'Δ = ⟦(−5)² − 4 · 1 · 6⟧ = 25 − 24 = 1'), st(q2));
     ok('3g: √Δ = √1 = 1', has(q2, 'Liczę pierwiastek z delty', '√Δ = √1 = 1'), st(q2));
-    ok('3g: rozwiązania z ułamkiem przed wynikiem', has(q2, 'Liczę dwa rozwiązania', 'x₁ = ⟦(5 − 1) / (2 · 1)⟧ = 4/2 = 2\nx₂ = ⟦(5 + 1) / (2 · 1)⟧ = 6/2 = 3'), st(q2));
+    ok('3g: rozwiązania z ułamkiem przed wynikiem', has(q2, 'Liczę dwa rozwiązania', 'x₁ = ⟦(−(−5) − 1) / (2 · 1)⟧ = (5 − 1)/2 = 4/2 = 2\nx₂ = ⟦(−(−5) + 1) / (2 · 1)⟧ = (5 + 1)/2 = 6/2 = 3'), st(q2));
     ok('3g: delta z ujemnym c: 4 + 4', has('rozwiąż x^2 - 2x - 1 = 0', 'Liczę deltę', 'Δ = ⟦(−2)² − 4 · 1 · (−1)⟧ = 4 + 4 = 8'), st('rozwiąż x^2 - 2x - 1 = 0'));
 }
 
@@ -303,7 +303,7 @@ pass += 3;
     ok('4d: 2^x = 8', T('rozwiąż 2^x = 8') === 'x = 3' && has('rozwiąż 2^x = 8', 'Zapisuję obie strony jako potęgi 2', '8 = 2³\n2^x = 2³')
         && has('rozwiąż 2^x = 8', 'Porównuję wykładniki', '⟦x⟧ = ⟦3⟧'), st('rozwiąż 2^x = 8'));
     ok('4d: 3^(x+1) = 27', T('rozwiąż 3^(x+1) = 27') === 'x = 2' && has('rozwiąż 3^(x+1) = 27', 'Porównuję wykładniki', '⟦x + 1⟧ = ⟦3⟧'), st('rozwiąż 3^(x+1) = 27'));
-    ok('4d: 4^x = 2^(x+3) — wspólna podstawa 2', T('rozwiąż 4^x = 2^(x+3)') === 'x = 3' && has('rozwiąż 4^x = 2^(x+3)', 'Zapisuję obie strony jako potęgi 2', '(2²)^x = 2^(x + 3)\n2^(2x) = 2^(x + 3)'), st('rozwiąż 4^x = 2^(x+3)'));
+    ok('4d: 4^x = 2^(x+3) — wspólna podstawa 2', T('rozwiąż 4^x = 2^(x+3)') === 'x = 3' && has('rozwiąż 4^x = 2^(x+3)', 'Zapisuję obie strony jako potęgi 2', '4 = 2²\n(2²)^x = 2^(x + 3)\n2^(2x) = 2^(x + 3)'), st('rozwiąż 4^x = 2^(x+3)'));
     ok('4d: 2^x = 1/8 — ujemny wykładnik', T('rozwiąż 2^x = 1/8') === 'x = −3', T('rozwiąż 2^x = 1/8'));
     ok('2c S42: drugi kąt sinusa π − π/6 = 5π/6', st('rozwiąż sin(x) = 1/2').some(x => x.label === 'Zapisuję wszystkie rozwiązania' && x.math.startsWith('π − π/6 = 5π/6\n')), st('rozwiąż sin(x) = 1/2'));
     ok('2c S33: dziedzina do końca i odrzucenie przez D', st('rozwiąż √(x+3) = x - 3').some(x => x.label === 'Wyznaczam dziedzinę' && x.math === 'x + 3 ≥ 0\nx ≥ −3\nx − 3 ≥ 0\nx ≥ 3\nD = ⟨3, +∞)')
@@ -388,7 +388,7 @@ pass += 3;
     ok('2+3: suma i iloczyn — para liczb i dymek z liczbami', !!vs && /⟦/.test(vs.math) && /2 \+ 3 = 5/.test(vs.math) && /2 · 3 = 6/.test(vs.math) && vs.formula.here === 'a = 1, b = −5, c = 6', vs);
     ok('2+3: ta sama odpowiedź, krócej', !!mq && mq[1].steps[mq[1].steps.length - 1].math === mq[0].steps[mq[0].steps.length - 1].math && mq[1].steps.length < mq[0].steps.length, mq && mq.map(m => m.steps.length));
     ok('2+3: x² + x − 12 — ujemny pierwiastek', meth('rozwiąż x^2 + x - 12 = 0').length === 2, meth('rozwiąż x^2 + x - 12 = 0'));
-    ok('2+3: bez sumy i iloczynu przy niewymiernych, a ≠ 1, podwójnym', meth('rozwiąż x^2 - 2x - 1 = 0').length === 0 && meth('rozwiąż 2x^2 - 6x + 4 = 0').length === 0 && meth('rozwiąż x^2 - 4x + 4 = 0').length === 0);
+    ok('2+3: bez sumy i iloczynu przy niewymiernych, a ≠ 1 (tam grupowanie), podwójnym', meth('rozwiąż x^2 - 2x - 1 = 0').length === 0 && JSON.stringify(meth('rozwiąż 2x^2 - 6x + 4 = 0')) === JSON.stringify(['Delta', 'Grupowanie']) && meth('rozwiąż x^2 - 4x + 4 = 0').length === 0);
     const C = st('rozwiąż x^3 - 6x^2 + 11x - 6 = 0'), labs = C.map(x => x.label);
     const hi = labs.indexOf('Dzielę schematem Hornera'), h = C[hi];
     ok('2+3: kolejność — pierwiastek, Horner, iloczyn', hi > 0 && labs[hi - 1] === 'Szukam pierwiastka wśród dzielników' && labs[hi + 1] === 'Zapisuję iloczyn', labs);
@@ -646,7 +646,7 @@ ok('S151: |x − 2| < 3 — dodaję 2 do trzech części', S.run('rozwiąż |x-2
     ok('S165: reguła kąta ujemnego w zdaniu', /sin\(-\\alpha\)=-\\sin\\alpha/.test(w('rozwiąż sin(x) = -1/2', /tablicy/)) && /cos\(\\pi-\\alpha\)=-\\cos\\alpha/.test(w('rozwiąż cos(x) = -1/2', /tablicy/)), [w('rozwiąż sin(x) = -1/2', /tablicy/), w('rozwiąż cos(x) = -1/2', /tablicy/)]);
     const second = E('rozłóż x^2-0.25').methods[1].steps;
     ok('S165: 0,25(2x − 1)(2x + 1) bez hasła o (x − x₁)', second.find(x => x.label === 'Składam całość').formula.id === 'skladanie-rozkladu', second.map(x => x.formula));
-    ok('S165: mnożenie liczb to nie opuszczanie nawiasów', E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Mnożę' && x.math === '7/5 + (1/3)y = 2') && !E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Opuszczam nawiasy'), E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.map(x => x.label));
+    ok('S165: mnożenie liczb to nie opuszczanie nawiasów', E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Mnożę obie strony przez 15' && /21 \+ 5y = 30$/.test(x.math)) && !E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.some(x => x.label === 'Opuszczam nawiasy'), E('rozwiąż x/2 + y/3 = 2, x - y = 1').methods[1].steps.map(x => x.label));
     ok('S165: 0,25 = 0,5 · 0,5', second[second.length - 1].math.includes('\n↳1 0,25 = 0,5 · 0,5\n'), second[second.length - 1].math);
 }
 // ── S167: pary kolorów tam, gdzie fragment przechodzi do następnego kroku ──

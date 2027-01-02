@@ -52,7 +52,6 @@ matches('za 3 dni', /^\d{1,2}\.\d{1,2}\.\d{4} \(/);
 matches('25 Dec', /^25\.12\.\d{4} \(/);
 matches('August 5', /^5\.8\.\d{4} \(/);
 matches('August 5 + 5', /^10\.8\.\d{4} \(/);               // goła liczba przy dacie = DNI
-matches('days until 25 Dec', /^\d+ dni$/);
 // …a zwykła arytmetyka dziesiętna NIE może stać się datą
 eq('2.5 + 5', '7.5');
 eq('1.5 + 2', '3.5');
@@ -141,7 +140,10 @@ matches('4:00 PT in UTC', /^\d{2}:00 \(UTC\)$/);
 matches('16:00 CET na UTC', /^15:00 \(UTC\)$/);
 matches('czas w Tokio + 4', /^\d{2}:\d{2} \(Tokio(, jutro)?\)$/);
 matches('time in Brisbane + 4', /^\d{2}:\d{2} \(Brisbane(, jutro)?\)$/);
-matches('1:00 w Tokio na Londyn', /^16:00 \(Londyn, wczoraj\)$/);
+{ // zimą 16:00, latem 17:00 (czas letni w Londynie) — różnica z bazy stref na teraz, żeby test nie padał od marca do października
+    const hourIn = (tz) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+    eq('1:00 w Tokio na Londyn', (49 - hourIn('Asia/Tokyo') + hourIn('Europe/London')) % 24 + ':00 (Londyn, wczoraj)');
+}
 matches('czas w Los Angeles', /\(Los Angeles/);
 
 // ── Nauka: tempo, transfer, stałe, nuty, masa molowa ──
@@ -183,6 +185,11 @@ eq('molar mass of Ca(OH)2', '74,092 g/mol');
     eq('days until friday', '6 dni');
     eq('do soboty', '7 dni');
     eq('today - 11/04/26', '217 dni');
+    // odliczanie wokół samej daty: „1 dzień” w przeddzień, 0 w tym dniu, potem następny rok
+    [[24, '1 dzień'], [25, '0 dni'], [26, '364 dni'], [31, '359 dni']].forEach(([d, want]) => {
+        P.setTodayForTests(new Date(2026, 11, d));
+        eq('days until 25 Dec', want);
+    });
     P.clearTodayForTests(); P.clearNowForTests();
 }
 

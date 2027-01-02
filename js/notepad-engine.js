@@ -85,10 +85,20 @@
             return String(str || '').replace(/\b(razem|suma|total|subtotal|półsuma|podsuma)(\s*(?:\(\s*[\p{L}][\p{L}.]*\s*\))?)/giu, replacer);
         }
 
-        function _npFmt(v) { return formatLocaleNumber(v, 10); }
+        // [EN] Wielkie liczby (res.big) żyją w notatniku jako zapis dziesiętny, żeby suma i zmienne nie gubiły cyfr.
+        function _numMod() { return (typeof window !== 'undefined' && window.MATM0_NUMERIC) || (typeof self !== 'undefined' && self.MATM0_NUMERIC); }
+        function _npNum(res) { // number | string (zapis BigInt) | null
+            if (res && res.big && res.bigStr != null) return res.bigStr;
+            return res && typeof res.value === 'number' && isFinite(res.value) ? res.value : null;
+        }
+        function _npIsNum(v) { return typeof v === 'string' || (typeof v === 'number' && isFinite(v)); }
+        // [EN] wartość z floata ponad 2^53 jest już przybliżona, więc linia, która z niej korzysta, też dostaje „≈”
+        function _npLoose(v) { return typeof v === 'number' && Math.abs(v) > Number.MAX_SAFE_INTEGER; }
+        function _npNeg(v) { return typeof v === 'string' ? (v.charAt(0) === '-' ? v.slice(1) : '-' + v) : -v; }
+        function _npFmt(v) { return typeof v === 'string' ? _numMod().groupBigIntStr(v) : formatLocaleNumber(v, 10); }
 
         function _npEvalOpts() { // [EN] notepad-only eval flags from settings
-            var opts = { keepWorkCurrency: true, preview: true }; // [EN] @var z USD zostaje w USD, nie w domyślnym zł; preview: nie nadpisuj STATE.calc
+            var opts = { notepad: true, keepWorkCurrency: true, preview: true }; // [EN] @var z USD zostaje w USD, nie w domyślnym zł; preview: nie nadpisuj STATE.calc
             if (_depSettings().notepadUnitMix === 'first') opts.firstUnitWins = true;
             if (_activeLocalUnits) {
                 opts.unitDefs = _activeLocalUnits.units;
@@ -110,7 +120,8 @@
             if (!raw) return null;
             var s = String(raw).trim();
             if (!s) return null;
-            var k = s.toLowerCase();
+            var si = ((typeof self !== 'undefined' && self.MATM0_DATA) || (typeof window !== 'undefined' && window.MATM0_DATA) || {}).SI_CASE || {};
+            var k = si[s] || s.toLowerCase(); // [EN] suma w mW to nie MW
             if (currencyTokenMap()[k]) return currencyDisplay(currencyTokenMap()[k]);
             var units = _activeUnits();
             var disp = _activeDisplay();
@@ -120,6 +131,8 @@
 
         function _npInferSumUnit(units) { // [EN] wspólna jednostka pozycji (liczby bez jednostki nie psują jej — _npSumParts je pomija)
             if (!units || !units.length) return null;
+            var money = units.filter(_npIsCurrencyUnit);
+            if (money.length) units = money; // kwoty rozstrzygają: m², % i g/mol obok zł to dane, nie pozycje rachunku
             var seen = null;
             for (var i = 0; i < units.length; i++) {
                 var u = units[i];
@@ -133,15 +146,24 @@
         // [EN] JEDNO miejsce decyzji „co wchodzi do sumy” (razem, suma wszystkiego, pasek Łącznie, sumy sekcji).
         //      Gdy pozycje mają jedną wspólną jednostkę, gołe liczby („osoby: 6”) to parametry, nie kwoty:
         //      pomijamy je (excluded → ostrzeżenie w dymku), a suma zostaje w zł (audyt #64).
-        function _npSumParts(vals, units, lineNos) {
-            var one = _npInferSumUnit(units);
+        //      Obok kwot pomijamy też inne jednostki („pokój 4m x 5m” + „farba 200 zł” = 200 zł).
+        //      want: jednostka wpisana ręcznie — „razem(m²)” bierze z takiej listy same metry.
+        function _npSumParts(vals, units, lineNos, want) {
+            var hasMoney = units.some(_npIsCurrencyUnit);
+            var pick = hasMoney && want && !_npIsCurrencyUnit(want) && units.indexOf(want) >= 0 ? want : null;
+            var one = pick || _npInferSumUnit(units);
             var dropBare = !!one && units.some(function (u) { return !u; });
+            var skip = function (/** @type {string|null} */ u) { return pick ? u !== pick : !u ? dropBare : hasMoney && !_npIsCurrencyUnit(u); };
             var sum = 0, used = [], excluded = [];
             for (var i = 0; i < vals.length; i++) {
-                if (dropBare && !units[i]) { if (lineNos) excluded.push(lineNos[i]); continue; }
+                if (skip(units[i])) { if (lineNos) excluded.push(lineNos[i]); continue; }
                 sum += vals[i]; used.push(vals[i]);
             }
-            var mixedUnits = units.some(function (u) { return u && u !== one; });
+            if (used.some(function (v) { return typeof v === 'string'; })) {
+                var q = _numMod().tryExactCalc(used.map(function (v) { return '(' + (typeof v === 'string' ? v : v.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 15 })) + ')'; }).join('+'));
+                sum = q && !q.error ? _numMod().exactToDecimal(q, 15).str : used.reduce(function (a, v) { return a + Number(v); }, 0);
+            }
+            var mixedUnits = units.some(function (u) { return u && u !== one && !skip(u); });
             return { sum: sum, items: used, unit: mixedUnits ? null : one, excluded: excluded };
         }
 
@@ -179,7 +201,12 @@
         }
 
         function _npFormatWithUnit(value, unit) {
-            var numStr = _npFormatMoneyOrNum(value, unit);
+            if (typeof value === 'string' && !unit) { // [EN] sumy w paskach: 2568 cyfr zasłaniało całą notatkę; ponad 30 cyfr krótko, jak w historii (pełna liczba jest w „razem”)
+                var sci = _numMod().bigToSci(_npFmt(value), 31);
+                return sci ? '≈ ' + sci.text : _npFmt(value);
+            }
+            value = Number(value);
+            var numStr = (Math.abs(value) > Number.MAX_SAFE_INTEGER ? '≈ ' : '') + _npFormatMoneyOrNum(value, unit); // [EN] float: końcowe zera nie są prawdziwe
             if (!unit) return numStr;
             return numStr + '\u202f' + inflectDisplayUnit(value, unit);
         }
@@ -285,7 +312,7 @@
         }
 
         function _npAssignVar(vars, varUnits, name, value, unit) {
-            if (!name || typeof value !== 'number' || !isFinite(value)) return;
+            if (!name || !_npIsNum(value)) return;
             vars[name] = value;
             varUnits[name] = unit || null;
         }
@@ -403,7 +430,7 @@
         }
         function _npPrettySmart(expr) {
             return String(expr).replace(/\s*\*\s*/g, ' × ').replace(/\((-?[\d.]+)(\s+[^)]+)?\)/g, function (m, n, u) {
-                return _npFmt(parseFloat(n)) + (u || '');
+                return _npFmt(/^-?\d{16,}$/.test(n) ? n : parseFloat(n)) + (u || '');
             }).replace(/(\d)\.(\d)/g, '$1,$2'); // zapis polski: 12,50 zł
         }
 
@@ -486,7 +513,7 @@
                     var evalStr = _npSubVars(exprPart, vars, null, varUnits); // @nazwa PRZED słowami sumy (inaczej @suma → kolizja z „suma")
                     // „razem” w działaniu niesie jednostkę pozycji („razem / 4” → 180 zł, nie 180),
                     // gdy wszystkie mają tę samą (ustawienie „Dziedzicz”, domyślne od v1.04.24).
-                    var sumParts = _npSumParts(items, itemUnits, itemLines);
+                    var sumParts = _npSumParts(items, itemUnits, itemLines, sumLine && sumLine.manualUnit ? sumUnitHint : null);
                     var sumInUnit = _depSettings().notepadSumUnit === 'inherit' ? sumParts.unit : null;
                     var isGrandLine = _NP_GRAND_RE.test(exprPart.trim());
                     if (isGrandLine || _NP_GRAND_WORDS_RE.test(evalStr)) {
@@ -529,12 +556,16 @@
                         }
                     }
                     if (res && (res.value !== null || res.text != null || res.big)) {
+                        var usedExpr = smartHit ? smartHit.smart.expr : evalStr;
+                        var loose = (usedTotal && items.concat(grandItems).some(_npLoose)) ||
+                            Object.keys(vars).some(function (k) { return _npLoose(vars[k]) && usedExpr.indexOf(String(vars[k])) >= 0; });
                         var outUnit = sumLine ? (sumUnitHint || res.unit || null) : (res.unit || null);
                         if (!sumLine && res.kind === 'duration' && res.text) {
                             info.text = res.text;
                         } else {
                             info.text = outUnit && typeof res.value === 'number' && isFinite(res.value)
                                 ? _npFormatWithUnit(res.value, outUnit) : formatCalcResult(res);
+                            if ((loose || res.exact === false) && (res.big || Math.abs(res.value) >= 1e15) && info.text.charAt(0) !== '≈') info.text = '≈ ' + info.text;
                         }
                         if (info.isGrand && isGrandLine) {
                             info.resolved = grandParts.items.length ? 'Cała notatka: ' + grandParts.items.map(_npFmt).join(' + ').replace(/\+ -/g, '− ') : exprPart;
@@ -547,16 +578,18 @@
                             });
                             info.resolved = smartHit ? ('Zrozumiałem jako: ' + _npPrettySmart(smartHit.smart.expr)) : disp;
                         }
-                        if (typeof res.value === 'number' && isFinite(res.value)) {
-                            info.value = res.value;
+                        var num = _npNum(res);
+                        if (loose && typeof num === 'string') num = Number(num);
+                        if (num !== null) {
+                            if (typeof num === 'number') info.value = num;
                             if (usedTotal || gName) { /* isTotal/isSubtotal ustawione w replace słów sumy */ }
                             else {
                                 // „Zaliczka / rabat / zwrot … 200 zł” — kwota odejmuje się od sumy (wartość linii zostaje dodatnia,
                                 // UI pokazuje „− 200 zł”). Jawny znak („-200 zł”, „+200 zł”) wygrywa.
                                 var signWord = (labelPart || exprPart).trim();
-                                var contrib = res.value;
-                                if (_NP_MINUS_RE.test(signWord) && res.value > 0 && !/^[+\-−]/.test(exprPart.trim())) {
-                                    contrib = -res.value;
+                                var contrib = num;
+                                if (_NP_MINUS_RE.test(signWord) && Number(num) > 0 && !/^[+\-−]/.test(exprPart.trim())) {
+                                    contrib = _npNeg(num);
                                     info.negated = true;
                                 }
                                 items.push(contrib); itemUnits.push(res.unit || null); itemLines.push(i + 1); info.isItem = true;
@@ -564,15 +597,20 @@
                                 grandItems.push(contrib); grandUnits.push(res.unit || null); grandLines.push(i + 1);
                             }
                             var assignUnit = sumLine ? outUnit : (res.unit || null);
-                            if (gName) _npAssignVar(vars, varUnits, gName, res.value, assignUnit);
+                            if (gName) _npAssignVar(vars, varUnits, gName, num, assignUnit);
                             else {
                                 var vn2 = lm ? _npVarName(lm[1].trim())
                                     : (smartHit && smartHit.smart.label ? _npVarName(smartHit.smart.label) : null);
-                                if (vn2) _npAssignVar(vars, varUnits, vn2, res.value, assignUnit);
+                                if (vn2) _npAssignVar(vars, varUnits, vn2, num, assignUnit);
                                 var sk = _npSumKeywordVarName(exprPart, usedTotal);
-                                if (sk && sk !== vn2) _npAssignVar(vars, varUnits, sk, res.value, assignUnit);
+                                if (sk && sk !== vn2) _npAssignVar(vars, varUnits, sk, num, assignUnit);
                             }
-                        } else if (usedTotal && !info.isSubtotal) { info.isTotal = true; }
+                        } else if (usedTotal && !info.isSubtotal) { info.isTotal = true;
+                        } else if (res.error && !gName) { // „Liczba za duża”, dzielenie przez 0: suma bez tej linii ma o tym powiedzieć
+                            info.failed = true;
+                            skipped.push(i + 1);
+                            grandSkipped.push(i + 1);
+                        }
                     } else if (!usedTotal && !gName && /\d/.test(exprPart)) {
                         info.noResult = true;
                         // [EN] „osoby = 6” — zmienną zapisuje się z dwukropkiem; dymek „?” podaje gotowy zapis (audyt #73)
@@ -630,32 +668,38 @@
                     var sumLine = _npParseSumLine(exprPart);
                     var sumUnitHint = sumLine ? _npSumUnitForLine(exprPart, itemUnits) : null;
                     var evalStr = _npSubVars(exprPart, vars, null, varUnits);
-                    var listParts = _npSumParts(itemVals, itemUnits);
-                    evalStr = _npReplaceSumWords(evalStr, function () { usedTotal = true; return '(' + listParts.sum + ')'; });
+                    var listParts = _npSumParts(itemVals, itemUnits, undefined, sumLine && sumLine.manualUnit ? sumUnitHint : null);
+                    var listUnit = _depSettings().notepadSumUnit === 'inherit' ? listParts.unit : null;
+                    evalStr = _npReplaceSumWords(evalStr, function (m, kw, suffix) { // jednostka i dopisek jak w evalLines: „razem / 2” to 100 zł
+                        usedTotal = true;
+                        var explicit = suffix && /\(/.test(suffix);
+                        return '(' + listParts.sum + (listUnit && !explicit && !sumLine ? ' ' + listUnit : '') + ')' + (explicit ? '' : (suffix || ''));
+                    });
                     if (autoMode === 'full') evalStr = _npStripProse(evalStr);
                     try {
                         var res = null;
                         try { res = _npEval(evalStr); } catch (e0) { res = null; }
                         var smartL = null;
-                        if (!(res && typeof res.value === 'number' && isFinite(res.value))) {
+                        if (_npNum(res) === null) {
                             smartL = _npSmartEval(evalStr, vars, varUnits, usedTotal); // jak evalLines — panel Zmienne widzi to samo co wyniki
                             res = smartL ? smartL.res : null;
                         }
-                        if (res && typeof res.value === 'number' && isFinite(res.value)) {
+                        var numL = _npNum(res);
+                        if (numL !== null) {
                             var assignUnit = sumLine ? (sumUnitHint || res.unit || null) : (res.unit || null);
                             if (!usedTotal && !gName) {
                                 var lmS = line.match(_NP_LABEL_RE);
-                                var neg = _NP_MINUS_RE.test(((lmS ? lmS[1] : exprPart) || '').trim()) && res.value > 0 && !/^[+\-−]/.test(exprPart.trim());
-                                itemVals.push(neg ? -res.value : res.value); itemUnits.push(res.unit || null);
+                                var neg = _NP_MINUS_RE.test(((lmS ? lmS[1] : exprPart) || '').trim()) && Number(numL) > 0 && !/^[+\-−]/.test(exprPart.trim());
+                                itemVals.push(neg ? _npNeg(numL) : numL); itemUnits.push(res.unit || null);
                             }
                             if (gName) {
-                                globalsCopy[gName] = res.value; globalUnitsCopy[gName] = assignUnit; vars[gName] = res.value; varUnits[gName] = assignUnit;
+                                globalsCopy[gName] = numL; globalUnitsCopy[gName] = assignUnit; vars[gName] = numL; varUnits[gName] = assignUnit;
                             } else {
                                 var vn2 = lm ? _npVarName(lm[1].trim())
                                     : (smartL && smartL.smart.label ? _npVarName(smartL.smart.label) : null);
-                                if (vn2) { locals[vn2] = res.value; localUnits[vn2] = assignUnit; vars[vn2] = res.value; varUnits[vn2] = assignUnit; }
+                                if (vn2) { locals[vn2] = numL; localUnits[vn2] = assignUnit; vars[vn2] = numL; varUnits[vn2] = assignUnit; }
                                 var sk = _npSumKeywordVarName(exprPart, usedTotal);
-                                if (sk && sk !== vn2) { locals[sk] = res.value; localUnits[sk] = assignUnit; vars[sk] = res.value; varUnits[sk] = assignUnit; }
+                                if (sk && sk !== vn2) { locals[sk] = numL; localUnits[sk] = assignUnit; vars[sk] = numL; varUnits[sk] = assignUnit; }
                             }
                         }
                     } catch (e) {}
@@ -676,8 +720,8 @@
                     var sub = _npSubVars(m[2].trim(), g, null, gu);
                     try {
                         var r = _npEval(sub);
-                        if (r && typeof r.value === 'number' && isFinite(r.value)) {
-                            g[name] = r.value;
+                        if (_npNum(r) !== null) {
+                            g[name] = _npNum(r);
                             if (r.unit) gu[name] = r.unit; else delete gu[name];
                         }
                     } catch (e) {}
@@ -697,8 +741,8 @@
             (infos || []).forEach(function (inf, i) {
                 if (!inf) return;
                 if (inf.isHeading && inf.sectionName) { cur = { name: inf.sectionName, vals: [], units: [] }; sections.push(cur); return; }
-                if (inf.noResult) skipped.push(i + 1);
-                if (!inf.isItem || typeof inf.contrib !== 'number' || !isFinite(inf.contrib)) return;
+                if (inf.noResult || inf.failed) skipped.push(i + 1);
+                if (!inf.isItem || !_npIsNum(inf.contrib)) return;
                 var u = _npNormalizeSumUnit(inf.unit);
                 vals.push(inf.contrib); units.push(u); nos.push(i + 1);
                 if (cur) { cur.vals.push(inf.contrib); cur.units.push(u); }
@@ -713,7 +757,8 @@
                 skipped: skipped,
                 excluded: all.excluded,
                 sections: sections.map(function (sct) { return { name: sct.name, parts: _npSumParts(sct.vals, sct.units) }; })
-                    .filter(function (sct) { return sct.parts.items.length > 0; }).map(function (sct) {
+                    .filter(function (sct) { return sct.parts.items.length > 0 && sct.parts.unit === all.unit; }) // sekcja m², miksu kg i m albo gołych liczb nie dostaje „zł”
+                    .map(function (sct) {
                         return { name: sct.name, value: sct.parts.sum, text: _npFormatWithUnit(sct.parts.sum, all.unit) };
                     })
             };
@@ -733,8 +778,8 @@
                 if (inf.isSection || inf.isGrand) { cur = null; return; }
                 if (!cur) return;
                 if (String(inf.raw || '').trim()) cur.last = i;
-                if (inf.noResult) cur.skipped.push(i + 1);
-                if (inf.isItem && typeof inf.contrib === 'number' && isFinite(inf.contrib)) {
+                if (inf.noResult || inf.failed) cur.skipped.push(i + 1);
+                if (inf.isItem && _npIsNum(inf.contrib)) {
                     cur.vals.push(inf.contrib); cur.units.push(_npNormalizeSumUnit(inf.unit)); cur.nos.push(i + 1);
                 }
             });

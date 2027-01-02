@@ -46,6 +46,19 @@
         return F && F.foldLower ? F.foldLower(s) : String(s || '').toLowerCase();
     }
     var UNIT_CATS = DATA.UNIT_CATEGORIES || {};
+    var SI_CASE = DATA.SI_CASE || {};
+    /** @param {(k: string) => boolean} ok @returns {string} alternatywa symboli, najdłuższe najpierw */
+    function _siAlt(ok) { return Object.keys(SI_CASE).filter(ok).sort(function (a, b) { return b.length - a.length; }).join('|') || '(?!)'; }
+    // Po samej spacji („pi mW”) tylko symbole z małą literą na początku: „MA”, „MN”, „Mg” w zdaniu bywa słowem albo pierwiastkiem.
+    var ANS_WORDS = 'ans|wynik|poprzedni|ostatni|last|previous';
+    var _SI_CASE_RE = new RegExp('([\\d.()/*·×÷%]\\s*|\\b(?:' + ANS_WORDS.replace(/[a-z]/g, function (c) { return '[' + c + c.toUpperCase() + ']'; }) + ')\\s+|\\s(?:[nN][aA]|[dD][oO]|[iI][nN]|[tT][oO]|[wW])\\s+)(' + _siAlt(function () { return true; }) + ')(?![A-Za-zÀ-ſ0-9])' +
+        '|(^|\\s)(' + _siAlt(function (k) { return /^[a-z]/.test(k); }) + ')(?![A-Za-zÀ-ſ0-9])', 'g');
+    /* „5 mW” → „5 miliwat”, zanim tekst straci wielkość liter; „m^(2)” z klawiatury → „m^2”, bo inaczej 5 m^(2) = (5 m)². */
+    function _normalizeUnits(raw) {
+        return String(raw == null ? '' : raw).replace(_SI_CASE_RE, function (_, pre, sym, pre2, sym2) { return sym ? pre + SI_CASE[sym] : pre2 + SI_CASE[sym2]; })
+            .replace(/([\d)/*·×]\s*|\s(?:na|do|in|to|w)\s+)([A-Za-zÀ-ſΩ\u2126]+)\s*\^\s*\(\s*([1-9])\s*\)(?!\s*[\d.,(])/gi, '$1$2^$3');
+    }
+    function _unitKey(u) { var s = String(u == null ? '' : u).trim(); return SI_CASE[s] || s.toLowerCase(); }
     var CUR_ALIAS = DATA.CUR_ALIAS || {};
     var CUR_DISPLAY_SYM = DATA.CUR_DISPLAY_SYM || {};
     // [EN] Build flat unit registry from category tables (shared by app.js + parser tenants).
@@ -262,7 +275,7 @@
         function _prefDisplay(cat) {
             var name = defaultUnits[cat];
             if (!name || name === '__auto__') return null;
-            var key = String(name).toLowerCase();
+            var key = _unitKey(name);
             var def = unitDefs[key];
             if (!def || def.cat !== cat) return null;
             return { label: unitDisplay[key] || name, factor: def.factor };
@@ -334,7 +347,7 @@
         function _emitUnit(numStr, factor, catName, base, unitKey) {
             if (workFactor == null) {
                 workFactor = factor;
-                var uk = String(unitKey || base).toLowerCase();
+                var uk = _unitKey(unitKey || base);
                 workUnitLabel = unitDisplay[uk] || unitKey || base;
             }
             cat = catName; baseUnit = base; hasUnits = true;
@@ -554,6 +567,7 @@
         // [EN] ZNAK: `Math.abs` zjadał minus — „-90 min" pokazywało się jako
         // „1 h 30 min", czyli dokładnie odwrotnie niż jest.
         var neg = sec < 0;
+        if (Math.abs(sec) < 59.9999995 && sec % 1) return _formatLocaleNumber(sec, 6) + ' s'; // pół sekundy to 0,5 s, nie „1 s”
         sec = Math.round(Math.abs(sec));
         var sign = neg && sec ? '-' : '';
         if (sec < 60) return sign + sec + ' s';
@@ -574,6 +588,7 @@
         return p(h) + ':' + p(mi) + ':' + p(s);
     }
     // Czas zegarowy — „17:00 + 3h", „od 9:30 do 17:15", „17:00 - 9:30". „teraz" → evalDateExpression.
+    /** @returns {EvaluateResult|null} */
     function evalClockExpression(raw) {
         var s = String(raw || '').trim();
         if (!s) return null;
@@ -885,6 +900,7 @@
         return t;
     }
 
+    /** @returns {EvaluateResult|null} */
     function evalDateExpression(raw) {
         var s = String(raw || '').trim();
         if (!s) return null;
@@ -932,7 +948,7 @@
             var b2 = _parseDateToken(m[1], true);
             if (b2) {
                 if (!b2.hasYear && b2.d < _today()) b2.d.setFullYear(b2.d.getFullYear() + 1);
-                var n2 = Math.round((b2.d - _today()) / 86400000);
+                var n2 = Math.round((b2.d.getTime() - _today().getTime()) / 86400000);
                 return { text: _fmtDays(n2), value: n2 };
             }
             return null;
@@ -1069,7 +1085,7 @@
         var t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
         t.setDate(t.getDate() + 3 - (t.getDay() + 6) % 7);
         var y = t.getFullYear(), jan4 = new Date(y, 0, 4);
-        var w = 1 + Math.round(((t - jan4) / 86400000 - 3 + (jan4.getDay() + 6) % 7) / 7);
+        var w = 1 + Math.round(((t.getTime() - jan4.getTime()) / 86400000 - 3 + (jan4.getDay() + 6) % 7) / 7);
         return { week: w, year: y };
     }
     function _isoWeekStart(week, year) {
@@ -1116,7 +1132,7 @@
             return { value: parseFloat(wk.toFixed(2)), unit: null, kind: 'number',
                      text: _formatLocaleNumber(wk, 1) + ' tyg.' };
         }
-        return _untilResult(unit, Math.max(0, Math.round((end - now) / 1000)));
+        return _untilResult(unit, Math.max(0, Math.round((end.getTime() - now.getTime()) / 1000)));
     }
     // Wynik „ile minut/godzin/sekund do …” z liczby sekund od teraz.
     function _untilResult(unit, sec) {
@@ -1151,7 +1167,7 @@
                 var nowU = _now(), endU = tok.d;
                 // bez roku i już po dacie → najbliższa przyszła (jak w „ile dni do 1.09”)
                 if (!tok.hasYear && endU < _today()) endU.setFullYear(endU.getFullYear() + 1);
-                return _untilResult(u, Math.max(0, Math.round((endU - nowU) / 1000)));
+                return _untilResult(u, Math.max(0, Math.round((endU.getTime() - nowU.getTime()) / 1000)));
             }
         }
         // „ile do 15:00”, „until 3pm”, „time until 17:30” → ile czasu od teraz (przez północ = jutro)
@@ -1173,12 +1189,12 @@
         // „days since march”, „dni od marca”, „ile dni minęło od 1.3”
         if ((m = s.match(/^(?:how many )?(?:days|dni) since (.+)$/)) ||
             (m = s.match(/^(?:ile )?dni (?:minelo |uplynelo )?od (.+)$/))) {
-            var tok = m[1].trim(), from = null, mo = _MONTHS[tok];
+            var sinceTok = m[1].trim(), from = null, mo = _MONTHS[sinceTok];
             if (mo) {
                 from = new Date(_today().getFullYear(), mo - 1, 1);
                 if (from > _today()) from.setFullYear(from.getFullYear() - 1);
             } else {
-                var p = _parseDateToken(tok);
+                var p = _parseDateToken(sinceTok);
                 if (p) { from = p.d; if (!p.hasYear && from > _today()) from.setFullYear(from.getFullYear() - 1); }
             }
             if (from) { var n = _dayDiff(from, _today()); return { text: _fmtDays(n), value: n, kind: 'date' }; }
@@ -1207,6 +1223,7 @@
 
     /* [PL] FORMAT LICZBY — zaokrąglanie do kroku, ułamek zwykły, systemy liczbowe (Raycast 2.12:
        „3.3 to nearest quarter”, „1.75 as improper”, bazy do 36). `inner` liczy lewą stronę pełnym silnikiem. */
+    /** @type {[RegExp, number][]} */
     var _ROUND_STEPS = [
         [/^(?:quarter|cwiartk[a-z]*|czwart[a-z]*)$/, 0.25], [/^(?:half|polow[a-z]*|pol)$/, 0.5],
         [/^(?:tenth|dziesiat[aej]j?|dziesiatej czesci)$/, 0.1], [/^(?:hundredth|setn[a-z]*)$/, 0.01],
@@ -1233,6 +1250,7 @@
         }
         return null;
     }
+    /** @type {[RegExp, number][]} */
     var _BASES = [
         [/^(?:hex|hexadecimal|szesnastkow[a-z]*)$/, 16], [/^(?:bin|binary|binarn[a-z]*|dwojkow[a-z]*)$/, 2],
         [/^(?:oct|octal|osemkow[a-z]*)$/, 8], [/^(?:dec|decimal|dziesietn[a-z]*)$/, 10]
@@ -1330,6 +1348,14 @@
         var ox = ch.OX ? ch.OX.evaluate(String(raw || '')) : null; // [EN] „stopnie utlenienia K2Cr2O7” (K2a, js/chem-ox.js)
         return ox || ch.B.evaluate(String(raw || ''));
     }
+    /* „H₂SO₄: 2 × 1,008 + 32,06 + 4 × 15,999” i składniki po kolei */
+    function _molarExplain(P, sp) {
+        var parts = P.massParts(sp).map(function (/** @type {{el: string, n: number, mass: number}} */ p) {
+            var one = _formatLocaleNumber(p.mass, 5), sum = (p.n === 1 ? '' : p.n + ' × ') + one;
+            return { sum: sum, row: [p.el, sum + (p.n === 1 ? '' : ' = ' + _formatLocaleNumber(p.n * p.mass, 4))] };
+        });
+        return { title: P.speciesText(sp) + ': ' + parts.map(function (p) { return p.sum; }).join(' + '), textRows: parts.map(function (p) { return p.row; }) };
+    }
     function evalScience(raw) {
         var t = String(raw || '').trim().replace(/\s+/g, ' ');
         var s = _plFold(t), m, v;
@@ -1337,9 +1363,9 @@
         if ((m = t.match(/^(?:masa\s+molowa|molar\s+mass)(?:\s+(?:of|z|dla))?\s+(\S+)$/i))) {
             var ch = _chem(), sp = ch ? ch.P.parseSpecies(m[1]) : null; // [EN] hydraty (CuSO4·5H2O), jony, nawiasy [] — tabela CIAAW
             v = sp ? ch.P.molarMass(sp) : null;
-            if (v != null) {
+            if (ch && v != null) {
                 v = parseFloat(v.toFixed(3));
-                return { value: v, unit: 'g/mol', kind: 'number', exact: false, text: _formatLocaleNumber(v, 3) + ' g/mol' };
+                return { value: v, unit: 'g/mol', kind: 'number', exact: false, text: _formatLocaleNumber(v, 3) + ' g/mol', explain: _molarExplain(ch.P, sp) };
             }
             return null;
         }
@@ -1399,6 +1425,7 @@
     }
 
     // Procent upływu okresu: „ile % dnia", „ile % roku minęło", „day percentage".
+    /** @returns {EvaluateResult|null} */
     function evalPeriodPercentage(raw) {
         var s = _plFold(raw).trim();
         if (!s) return null;
@@ -1407,12 +1434,12 @@
         if (/^(?:ile\s+%\s+dni[a-z]*|ile\s+procent\s+dni[a-z]*|day\s+percentage|what\s+percent\s+of\s+the\s+day|what\s+%\s+of\s+the\s+day)\s*$/.test(s)) {
             var dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
             var dayEnd = new Date(dayStart); dayEnd.setDate(dayEnd.getDate() + 1);
-            pct = (now - dayStart) / (dayEnd - dayStart) * 100;
+            pct = (now.getTime() - dayStart.getTime()) / (dayEnd.getTime() - dayStart.getTime()) * 100;
             label = 'dnia';
         } else if (/^(?:ile\s+%\s+roku(?:\s+min[a-z]+)?|ile\s+procent\s+roku(?:\s+min[a-z]+)?|year\s+percentage|year\s+%|what\s+percent\s+of\s+the\s+year|what\s+%\s+of\s+the\s+year)\s*$/.test(s)) {
             var yearStart = new Date(now.getFullYear(), 0, 1);
             var yearEnd = new Date(now.getFullYear() + 1, 0, 1);
-            pct = (now - yearStart) / (yearEnd - yearStart) * 100;
+            pct = (now.getTime() - yearStart.getTime()) / (yearEnd.getTime() - yearStart.getTime()) * 100;
             label = 'roku';
         } else return null;
         if (!isFinite(pct)) return null;
@@ -1421,6 +1448,7 @@
     }
 
     // „ile %" — kierunek odwrotny do „X% z Y": A/B·100 → unit '%'.
+    /** @returns {EvaluateResult|null} */
     function _pctResult(p) {
         var v = p;
         if (isFinite(v) && v !== 0 && !(Number.isInteger(v) && Math.abs(v) <= Number.MAX_SAFE_INTEGER)) v = parseFloat(v.toPrecision(15));
@@ -1436,6 +1464,7 @@
         if (!isFinite(a) || !isFinite(b) || b === 0) return null;
         return _pctResult(a / b * 100);
     }
+    /** @returns {EvaluateResult|null} */
     function evalPercentQuery(raw) {
         var s = _plFold(raw).trim();
         if (!s || (s.indexOf('%') === -1 && s.indexOf('procent') === -1 && s.indexOf('percent') === -1)) return null;
@@ -1469,6 +1498,7 @@
         return null;
     }
     // „P% z Q%" — procent z procenta (= P×Q/100 w punktach procentowych).
+    /** @returns {EvaluateResult|null} */
     function evalPercentOfPercent(raw) {
         var s = _plFold(raw).trim();
         if (!s || s.indexOf('%') === -1) return null;
@@ -1486,6 +1516,7 @@
         if (!isFinite(a) || !isFinite(b) || a === 0) return null;
         return _pctResult((b - a) / a * 100);
     }
+    /** @returns {EvaluateResult|null} */
     function evalPercentDifference(raw) {
         var s = _plFold(raw).trim();
         if (!s || !/(%|procent|percent|roznica|difference|change|ile\s+(?:%|procent|percent))/i.test(s)) return null;
@@ -1512,6 +1543,7 @@
         var code = map[String(tok).toLowerCase()];
         return code ? _currencyDisplay(code, options) : null;
     }
+    /** @returns {EvaluateResult|null} */
     function _pctBaseResult(pctStr, valStr, targetPctStr, currencyTok, options) {
         var pct = parseFloat(String(pctStr).replace(',', '.'));
         var val = parseFloat(String(valStr).replace(',', '.'));
@@ -1540,6 +1572,7 @@
             text: tgtLabel + '%=' + valLabel + suffix // [EN] tight '=' — wrap splits label/value on 2 lines
         };
     }
+    /** @returns {EvaluateResult|null} */
     function evalPercentBaseQuery(raw, options) {
         var opts = options || {};
         var s = _plFold(raw).trim();
@@ -1581,12 +1614,16 @@
     // ── Stałe + ans + koszt trasy (faza 4) ──
     var _CONST_SIMPLE_RE = /^-?[\d.,]+%?$/;
     function valueIsFunc(val) {
-        var v = String(val == null ? '' : val).trim().replace(/×/g, '*').replace(/÷/g, '/').replace(/\s+/g, '').toLowerCase();
-        if (!/(^|[^a-z])x([^a-z]|$)/.test(v)) return false;
-        try { _numeric().compileGraphExpression(v); return true; } catch (e) { return false; }
+        var v = String(val == null ? '' : val).trim().replace(/×/g, '*').replace(/÷/g, '/').toLowerCase(); // spacje zostają: „sin 3x cos 7x” to dwie funkcje
+        if (!/(^|[^a-z])x([^a-z]|$)/.test(v.replace(/\s+/g, '')) && !/(^|[^a-z])x([^a-z]|$)/.test(v)) return false;
+        var fn;
+        try { fn = _numeric().compileGraphExpression(v); } catch (e) { return false; }
+        // [EN] składnia wychodzi dopiero przy liczeniu („sin(x”); x! nie liczy się w 1,37, ale jest funkcją
+        try { fn(1.37); return true; } catch (e) { return /Silnia/.test(String(e && e.message)); }
     }
     function isFuncConst(c) { return !!c && valueIsFunc(c.value); }
     function funcConstBody(c) { return String(c.value).trim().replace(/×/g, '*').replace(/÷/g, '/'); }
+    /** @returns {ReturnType<import('./smart-parser').Matm0Parser['classifyConstValue']>} */
     function classifyConstValue(val) {
         var raw = String(val).trim();
         if (valueIsFunc(raw)) return { mode: 'func', sub: raw, norm: raw };
@@ -1609,8 +1646,11 @@
         return null;
     }
     function resolveCalcAnswer(raw, lastAnswer) {
-        if (lastAnswer === null || !isFinite(lastAnswer)) return raw;
-        return String(raw == null ? '' : raw).replace(/\b(?:ans|wynik|poprzedni|ostatni|last|previous)\b/gi, '(' + String(lastAnswer) + ')');
+        // [EN] ans bywa zapisem BigInt (250! → Number = ∞, więc isFinite go odrzucało) albo 1.4e+22 („e” czytało się jak liczba e)
+        var big = typeof lastAnswer === 'string' && /^-?\d+(?:\.\d+)?$/.test(lastAnswer);
+        if (lastAnswer === null || (!big && !isFinite(lastAnswer))) return raw;
+        var ansTxt = big ? lastAnswer : _plainDecimalStr(lastAnswer);
+        return String(raw == null ? '' : raw).replace(new RegExp('\\b(?:' + ANS_WORDS + ')\\b', 'gi'), '(' + ansTxt + ')');
     }
     function resolveFunctionConstants(raw, options) {
         var opts = options || {};
@@ -1628,8 +1668,9 @@
                 catch (e) { return; }
                 var nm = c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 var B = '(?![\\p{L}\\p{N}_])';
-                var ARG = '(-?[\\d.,]+|[\\p{L}\\p{N}_]+)';
+                var ARG = '([-−]?[\\d.,]+|[\\p{L}\\p{N}_]+)';
                 function argNum(s) {
+                    s = s.replace('−', '-'); // minus z klawiatury aplikacji
                     if (/^-?[\d.,]+$/.test(s)) { var n = parseFloat(s.replace(',', '.')); return isFinite(n) ? n : null; }
                     var k = constants.filter(function(d) { return !isFuncConst(d); })
                         .filter(function(d) { return d.name && d.name.toLowerCase() === s.toLowerCase(); })[0];
@@ -1639,13 +1680,16 @@
                     }
                     return null;
                 }
-                function out(a) { var v = fn(a); return isFinite(v) ? '(' + v + ')' : null; }
+                function out(a) { try { var v = fn(a); return isFinite(v) ? '(' + _plainDecimalStr(v) + ')' : null; } catch (e) { return null; } } // „1e-7” czytałoby się w równaniu jak 1·e−7
                 result = result.replace(new RegExp('(^|[^\\p{L}\\p{N}_])' + nm + B + '\\s*\\(\\s*' + ARG + '\\s*\\)', 'giu'),
                     function(m, pre, arg) { var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
-                result = result.replace(new RegExp('(^|[-+*/^(]\\s*)' + nm + B + '\\s+' + ARG, 'giu'),
+                var unitLike = !!knownConstUnit(c.name, opts);
+                result = result.replace(new RegExp('(^|[-+*^(' + (unitLike ? '' : '/') + ']\\s*)' + nm + B + '\\s+' + ARG, 'giu'),
                     function(m, pre, arg) { var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
-                result = result.replace(new RegExp('(^|[^\\p{L}\\p{N}_)])' + ARG + '\\s+' + nm + B + '(?=\\s*(?:$|[-+*/^)]))', 'giu'),
-                    function(m, pre, arg) { var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
+                // [EN] nazwa funkcji = nazwa jednostki („g”, „h”, „m”): „300 g” to gramy, a nie g(300) — ta sama zasada co dla stałych;
+                //      K, C, F (temperatura) i d (dni) nie stoją w tabeli jednostek
+                if (!unitLike) result = result.replace(new RegExp('(^|[^\\p{L}\\p{N}_)])' + ARG + '\\s+(' + nm + ')' + B + '(?=\\s*(?:$|[-+*/^)]))', 'giu'),
+                    function(m, pre, arg, typed) { if (/^[KCFd]$/.test(typed)) return m; var a = argNum(arg); if (a == null) return m; var r = out(a); return r == null ? m : pre + r; });
             });
             if (result === before) break;
         }
@@ -1683,6 +1727,7 @@
     }
     // Agregacje dla list liczb. Przyjmujemy wyłącznie gołe liczby, aby nie
     // zgadywać semantyki mieszaniny jednostek lub walut.
+    /** @returns {EvaluateResult|null} */
     function evalAggregate(raw) {
         var s = _plFold(raw).trim();
         if (!s || !/(?:srednia|average|mean|avg|suma|sum|min(?:imum)?|max(?:imum)?|maksimum|mediana|median)\b/.test(s)) return null;
@@ -1718,9 +1763,11 @@
         return { value: value, unit: null, kind: 'number', text: _formatLocaleNumber(value, label) };
     }
     // Zachowany eksport dla aktualnych klientów silnika i testów.
+    /** @returns {EvaluateResult|null} */
     function evalAverage(raw) {
         return evalAggregate(raw);
     }
+    /** @returns {EvaluateResult|null} */
     function evalRouteCost(raw) {
         var s = _plFold(raw).replace(',', ',');
         if (!s) return null;
@@ -1832,11 +1879,13 @@
             [young ? 'Zaliczka PIT (ulga do 26 lat)' : 'Zaliczka PIT', -det.advance]
         ] };
     }
+    /** @returns {EvaluateResult|null} */
     function evalTaxExpression(raw) {
         var r = _evalTaxCore(raw);
         if (r && r.value != null && isFinite(r.value)) r.kind = r.kind || 'money';
         return r;
     }
+    /** @returns {EvaluateResult|null} */
     function _evalTaxCore(raw) {
         var s = _plFold(raw).trim().replace(/\s+/g, ' ')
             // notatnik podstawia zmienne w nawiasach: „pit @dochód" → „pit (90000 zł)"
@@ -1844,6 +1893,7 @@
         if (!s || !/(pit|podat|liniow|ryczal|pensj|uop|umow|wynagrodz|wyplat|na reke|tax|salary)/.test(s)) return null;
         var NUM = '(\\d+(?:[.,]\\d+)?)', CUR = '(?:\\s*(?:zl|pln))?';
         function num(x) { return parseFloat(String(x).replace(',', '.')); }
+        /** @returns {EvaluateResult} */
         function money(v) { return { value: _roundMoney(v), unit: 'zł', kind: 'money' }; }
         function _ryczalt(base, rate) {
             var b = _roundZl(base);
@@ -1948,6 +1998,7 @@
             return Math.round((asUTC - date.getTime()) / 60000);
         } catch (e) { return null; }
     }
+    /** @returns {EvaluateResult|null} */
     function _tzNowInCity(cityRaw, plusMin) {
         var tz = _tzLookup(cityRaw); if (tz == null) return null;
         var d = new Date();
@@ -1959,6 +2010,7 @@
         var dayLbl = day === 1 ? ', jutro' : day === -1 ? ', wczoraj' : day ? ', ' + (day > 0 ? '+' : '') + day + ' dni' : '';
         return { text: _fmtClock(rm) + ' (' + _tzLabel(cityRaw) + dayLbl + ')', value: null, kind: 'clock', exact: true };
     }
+    /** @returns {EvaluateResult|null} */
     function evalTimezoneExpression(raw) {
         var s = String(raw || '').trim(); if (!s) return null;
         var low = s.toLowerCase(); var m;
@@ -2089,9 +2141,7 @@
     function parseNaturalShortcutsWithMarks(raw) {
         var vatMarks = [];
         var tipMarks = [];
-        // [PL] Rozróżnienie „kN” (kiloniuton) od „kn” (węzeł) zanim _plFold zmieni wielkość liter.
-        raw = String(raw == null ? '' : raw).replace(/(^|[\d\s/(*])kN(?![A-Za-zÀ-ſ0-9])/g, '$1kiloniuton');
-        raw = _plFold(raw);
+        raw = _plFold(_normalizeUnits(raw)); // [EN] kN ≠ kn, mW ≠ MW: przed zgubieniem wielkości liter
         raw = _FNS.joinSpaced(raw); // [EN] „arc tg(1)” z wykładu = arctg(1)
         raw = raw.replace(/−/g, '-').replace(/[·∙⋅]/g, '×'); // [EN] kropka mnożenia z wyników kroków („2^x · ln(2)”) da się wkleić z powrotem
         raw = raw.replace(/([\d.,]+)\s+procent[a-z]*/gi, function(_, n) { return n + '%'; });
@@ -2312,24 +2362,17 @@
         return unit;
     }
     // [EN] faza 5 — orkiestrator pipeline evalCalcExpression (plain object, bez STATE)
-    /** @typedef {Object} EvaluateResult
-     *  @property {number|null} [value] wynik liczbowy (null gdy brak / bigint-only)
-     *  @property {string|null} [unit] etykieta jednostki wyświetlanej
-     *  @property {string|null} [text] tekst daty/czasu/czytelny czas (override formatCalcResult)
-     *  @property {string|null} [error] np. '∞'
-     *  @property {'number'|'duration'|'clock'|'date'|'money'|'physical'|null} [kind]
-     *  @property {boolean} [exact=false] false → UI pokazuje ≈
-     *  @property {string|null} [exactText] dokładna forma dla hintu ≈
-     *  @property {number|null} [preciseValue] przed zaokr. waluty (hint kursu FX)
-     *  @property {boolean} [pendingFx] czeka na kursy — app zwraca makeVal({ pendingFx: true })
-     *  @property {boolean} [big] ścieżka BigInt (>15 cyfr)
-     *  @property {string|null} [bigStr] surowy wynik BigInt
-     *  @property {boolean} [_stateClear] wewnętrzne — TZ: app zeruje STATE.calc.lastResult
-     *  @property {string} [_debugCode] tylko opts.debug — kod przyczyny pustego wyniku
-     *  @property {string|null} [_debugDetail] tylko opts.debug — szczegół (np. message wyjątku) */
-    /** @param {string} raw wyrażenie użytkownika
-     *  @param {Object} [options] fxRates, fxReady, constants, lastAnswer, unitDefs, …, debug
-     *  @returns {EvaluateResult} plain object — app opakowuje makeVal() */
+    /** @typedef {import('./smart-parser').EvaluateResult} EvaluateResult opis pól: js/smart-parser.d.ts */
+    /* [PL] „(1/2) h” → „((1/2)*1 h)”: jednostka po nawiasie liczy się jak przy liczbie, więc dostaje tę samą odmianę
+       i czytelny czas („60% z 2 godzin” = 1,2 godziny). Przed „^” nie ruszamy: (1/2) m^2 to nie kwadrat całości. */
+    function _unitAfterParen(expr, unitNamesRe) {
+        if (!unitNamesRe || expr.indexOf(')') < 0) return expr;
+        return expr.replace(new RegExp('(\\([\\d.,\\s+\\-*\\/×÷−]+\\))\\s*(' + unitNamesRe + ')(?=\\s*(?:$|[+\\-*\\/)×÷−])|\\s+(?:na|do|to|in|w)\\s)', 'gi'), function (m, par, unit, off) {
+            // przed „(” musi stać działanie: sqrt(4) m i 2^(3) m to nie zwykły nawias (lookbehindu nie zna starsze Safari)
+            var before = expr.slice(0, off).replace(/\s+$/, '');
+            return /(?:^|[(+\-*\/×÷−])$/.test(before) && !/\^\s*[+\-−]$/.test(before) ? '(' + par + '*1 ' + unit + ')' : m;
+        });
+    }
     /* [EN] ALGEBRA WYMIAROWA — wchodzi tylko tam, gdzie stringowa ścieżka nie umie
        albo gubi wymiar (5 km * 5 km → „25 km”). Jeśli stara ścieżka trafiła w ten sam
        wymiar, oddajemy jej pierwszeństwo — ma za sobą baseline + oracle. */
@@ -2346,10 +2389,14 @@
                 qty: _qty(),
             });
         } catch (e) { return null; }
+        if (res && res.refuse) return {};
         if (!res || !isFinite(res.value)) return null;
         var oldDim = unitResult && unitResult.unit !== null && unitResult.cat
             ? QALG.catDimKey(unitResult.cat) : null;
-        if (oldDim && oldDim === res.dimKey && !/[a-zA-ZÀ-ſ]/.test(String(unitResult.expr || ''))) return null;   // stara ścieżka jest zgodna → jej wynik
+        var oldExpr = String((unitResult && unitResult.expr) || '');
+        // „5 m^2 / 2 m” → „5^2 / 2” w starej ścieżce: wymiar przypadkiem się zgadza, a potęga przeszła z jednostki na liczbę
+        var lostPow = oldExpr.indexOf('^') >= 0 && /[A-Za-zÀ-ſΩ\u2126]\s*\^/.test(expr);
+        if (oldDim && oldDim === res.dimKey && !lostPow && !/[a-zA-ZÀ-ſ]/.test(oldExpr)) return null;   // stara ścieżka jest zgodna → jej wynik
         var value = res.value;
         if (Math.abs(value) < 1e308 && value !== 0 &&
             !(Number.isInteger(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER)) {
@@ -2518,10 +2565,11 @@
     function _joinThousandGroups(s) {
         // [EN] NBSP/U+202F między cyframi wstawia tylko nasz formatter (wynik po „=” w polu) — to zawsze separator,
         //      także po edycji zaburzającej trójki („1 111 111 11” po ⌫, audyt #78). Nie przed „/” (część całkowita 3 1/12).
-        s = String(s).replace(/(\d)[  ](?=\d+(?:[.,]\d+)?(?![\d\/]))/g, '$1');
-        return String(s).replace(_THOUSANDS_RE, function(_, pre, head, groups) {
+        //      Pełne trójki najpierw — inaczej z „2 210 709/52” sklejało się tylko „2210” i nie było wyniku.
+        s = String(s).replace(_THOUSANDS_RE, function(_, pre, head, groups) {
             return pre + head + groups.replace(/[   ]/g, '');
         });
+        return s.replace(/(\d)[  ](?=\d+(?:[.,]\d+)?(?![\d\/]))/g, '$1');
     }
     // W notatkach i w szybkich obliczeniach ludzie często wpisują „2x 45 eur”
     // zamiast „2 × 45 eur”. Między dwiema liczbami `x` nie może być nazwą
@@ -2542,7 +2590,7 @@
                 if (fastVal === 0) fastVal = 0;
                 return {
                     value: fastVal, unit: null, text: null, kind: 'number',
-                    exact: true, exactText: null, preciseValue: null, explain: null,
+                    exact: true, _exactKnown: true, exactText: null, preciseValue: null, explain: null,
                 };
             }
         }
@@ -2554,7 +2602,7 @@
         // Agregaty („suma z 100 200 300”) to LISTY liczb — tam spacja rozdziela pozycje.
         var original = _expandPhysConstants(_expandBaseLiterals(_normalizeCompactMultiplier(_joinThousandGroups(tolerated))));
         // liczba mieszana: „3 1/2” = 3,5, „2 1/4 kg” = 2,25 kg (było 31/2 = 15,5 po zjedzeniu spacji)
-        original = original.replace(/(^|[\s(+\-−*×·÷])(\d+) (\d+)\/(\d+)(?![\d.,\/])/g, '$1($2+$3/$4)');
+        original = original.replace(/(^|[\s(+\-−*×·÷])(\d+) (\d+) ?\/ ?(\d+)(?![\d.,\/])/g, '$1($2+$3/$4)');
         // okresowe w wyrażeniach („0.(3) + 1/3”, „0,1(6) + 5/6”); sama komenda „zamień 0.(3) na ułamek” zostaje dla math-steps
         if (!/^(?:zamie[nń]\s+)?[-−]?\d+[.,]\d*\(\d+\)(?:\s+(?:na|jako|w)\s+u[łl]amek(?:\s+zwyk[łl]y)?)?$/i.test(original.trim())) {
             original = original.replace(/(?<![a-zA-Z0-9_])(\d+)[.,](\d*)\((\d+)\)/g, function (m, I, A, P) {
@@ -2632,7 +2680,7 @@
             var expr = original;
             expr = resolveCalcConstants(expr, constOpts);
             expr = expandNumericShorthands(expr);
-            expr = expandCurrencyShorthands(expr, { fxRates: fxRates });
+            expr = _normalizeUnits(expandCurrencyShorthands(expr, { fxRates: fxRates }));
             var unitMix = firstUnitWins ? analyzeUnitMix(expr, {
                 fxRates: fxRates,
                 unitDefs: unitOpts.unitDefs,
@@ -2666,27 +2714,33 @@
             expr = nat.expr;
             var vatMarks = nat.vatMarks;
             var tipMarks = nat.tipMarks;
-            expr = resolveCalcAnswer(expr, opts.lastAnswer);
+            var beforeAns = expr;
+            expr = resolveCalcAnswer(expr, opts.lastAnswer); // dopiero tu: tysiące cyfr z „ans” nie przechodzą przez wzorce walut i jednostek
+            var longRes = evaluateLong(expr, opts); // „ans” potrafi wstawić tysiące cyfr
+            if (longRes && !curRes.hasCurrency) return longRes;
+            if (longRes && _OVER_FLOAT_RE.test(expr)) return _tooBig(); // kwota liczy się floatem
             expr = resolveTrigDegrees(expr);
             var _NUM = _numeric();
-            var bigStr = _NUM.tryBigIntCalc ? _NUM.tryBigIntCalc(expr) : null;
-            if (bigStr !== null) {
-                var bigNeeded = /\d{16,}/.test(expr.replace(/\s+/g, '')) ||
-                    bigStr.replace('-', '').length > 15;
-                if (bigNeeded) {
-                    return {
-                        big: true, bigStr: bigStr,
-                        text: _NUM.groupBigIntStr ? _NUM.groupBigIntStr(bigStr) : bigStr,
-                        kind: 'number',
-                    };
-                }
+            // Dokładne liczenie na ułamkach BigInt: długie i wielkie liczby bez gubienia cyfr. Kwoty idą floatem (kurs, grosze).
+            var lits = (opts.literals || []).slice(), ans = opts.lastAnswer, ansRatio = opts.lastAnswerRatio;
+            if (expr !== beforeAns) {
+                var ansTxt = (typeof ans === 'number' ? _plainDecimalStr(ans) : String(ans)).replace('-', '');
+                lits.push({ text: ansTxt, ratio: ansRatio === undefined || (ansRatio === null && _digitsOf(ansTxt).length <= 12) ? '' : ansRatio });
+            }
+            var exact = curRes.hasCurrency || !_NUM.tryExactCalc ? null : _NUM.tryExactCalc(expr, _numberSource(raw, lits));
+            var exactErr = exact && exact.error ? exact.error : null;
+            if (exactErr) exact = null;
+            var sure = !!exact && !exact.rough; // [EN] rough: wśród liczb jest przybliżenie na 15 cyfrach, więc ułamek nie jest prawdą
+            if (exact) {
+                var ex6 = _NUM.exactToDecimal(exact, 6), exP = ex6.str.replace('-', '').split('.');
+                if (exP[0].length > 15 || (exact.long && (!exP[1] ? ex6.exact : exP[0].length + exP[1].length > 15))) return _bigResult(exact, ex6);
             }
             var exprBeforeUnits = expr;
             // Mb/Gb/Tb (bity) — tabela jednostek zna tylko bajty i bez tego „100 Mb na MB” dawało
             // 100 MB zamiast 12,5. Cichy zły wynik jest gorszy niż brak. (Transfer „1 TB przy 100 Mbps” ma własną trasę wyżej.)
             // shortcut: odmowa zamiast przeliczania bitów; dodać bity do tabeli, gdy ktoś o nie poprosi
             if (/(?:\d|\b(?:na|w|to|in))\s*[KMGTP]b(?:\/s|ps)?(?![A-Za-z])/.test(original)) return _dbgFail(opts, 'bits_unsupported');
-            var unitResult = resolveUnitsExpression(expr, unitOpts);
+            var unitResult = resolveUnitsExpression(curRes.hasCurrency ? expr : _unitAfterParen(expr, unitOpts.unitNamesRe), unitOpts);
             if (!curRes.hasCurrency && !firstUnitWins) {
                 var qalgOut = _tryQuantityAlgebra(exprBeforeUnits, unitResult, unitOpts);
                 if (qalgOut) return qalgOut;
@@ -2718,7 +2772,8 @@
             if (/(^|[^a-ząćęłńóśźż])x(?![a-ząćęłńóśźż])/.test(expr) || new RegExp('(^|[^a-ząćęłńóśźż])x(?=' + _FNS.alt + '|sign|sgn|sqrt|cbrt|abs)', 'i').test(expr)) return _dbgFail(opts, 'free_var', expr);
             var fn = _NUM.compileGraphExpression ? _NUM.compileGraphExpression(expr, { degrees: true }) : null;
             if (!fn) return _dbgFail(opts, 'no_numeric', 'MATM0_NUMERIC.compileGraphExpression missing');
-            var value = fn(0);
+            // [EN] float gubił tu wynik: 10^20 + 1 − 10^20 = 0 zamiast 1, 621 mod 1,8 = 1,8 zamiast 0
+            var value = exact ? _NUM.ratToNumber(exact) : fn(0);
             if (!curRes.hasCurrency && unitResult.workFactor) value = value * unitResult.workFactor;
             // [EN] jawna konwersja „… w <waluta>” zawsze daje walutę docelową (także w Notatniku z keepWorkCurrency)
             if (curRes.hasCurrency && curRes.curMul && isFinite(value) && (curRes.convert || !opts.keepWorkCurrency) && !curCancels) value = value * curRes.curMul;
@@ -2735,7 +2790,7 @@
             // Po „=” aplikacja wkłada wynik z powrotem do pola. Gdy wynik był
             // jawną konwersją, zachowujemy jej jednostkę w tym jednym odczycie;
             // w przeciwnym razie auto-dobór zmieniał np. „4,409245 pounds” na mg.
-            var _readbackKey = opts.readbackUnit ? String(opts.readbackUnit).toLowerCase() : '';
+            var _readbackKey = opts.readbackUnit ? _unitKey(opts.readbackUnit) : '';
             var _readbackDef = _readbackKey && unitOpts.unitDefs[_readbackKey];
             var _keepReadbackUnit = !curRes.hasCurrency && _readbackDef &&
                 _readbackDef.cat === unitResult.cat && isFinite(valueBase);
@@ -2762,9 +2817,10 @@
             // [EN] 1/0 nie ma wyniku (nie ∞): napis jak w szkole, granice 0⁺/0⁻ podpowiada chip (js/hint-rules.js).
             // shortcut: dzielenie poznajemy po znaku / ÷ : w zapisie; 1e400/2 też tu trafi — rzadkie, rozdzielić przy błędzie
             if (!isFinite(value)) {
-                var _div0 = /[\/÷:]/.test(String(raw));
+                var _div0 = exactErr ? exactErr === 'div0' : /[\/÷:]/.test(String(raw));
                 return { value: null, unit: null, error: _div0 ? 'div0' : 'overflow', text: _div0 ? 'Nie dzielimy przez 0' : 'Liczba za duża', kind: 'number' };
             }
+            var rawValue = value;
             if (Math.abs(value) < 1e308 && value !== 0 &&
                 !(Number.isInteger(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER)) {
                 value = parseFloat(value.toPrecision(15));
@@ -2796,8 +2852,17 @@
                     exactNumText = _formatLocaleNumber(value, 15) + (unit ? ' ' + unit : '');
                 }
             }
+            // [EN] 15 cyfr floata nie pokazało całej prawdy (14 142 135 623,731) — dokładny ułamek rozstrzyga, inaczej _roundedBig w evaluate
+            if (!sure && Math.abs(value) >= 1e9 && Math.abs(rawValue - value) > Math.abs(value) * 9e-16) approxNum = true;
+            // [EN] znamy dokładny ułamek: „≈” wtedy i tylko wtedy, gdy różni się od liczby na ekranie — szum floata (226,200000000001) się nie liczy
+            if (sure) {
+                var shownTxt = _formatLocaleNumber(value, 6), shownQ = _NUM.tryExactCalc(shownTxt);
+                if (shownQ && !shownQ.error) approxNum = shownQ.n * exact.d !== exact.n * shownQ.d;
+                if (!approxNum) exactNumText = null;
+                else if (!exactNumText) exactNumText = _NUM.groupBigIntStr(_NUM.exactToDecimal(exact, 15).str);
+            }
             return {
-                value: value, unit: unit, text: readableTime, kind: valKind,
+                value: value, unit: unit, text: readableTime, kind: valKind, _exactKnown: sure, ratio: sure && approxNum ? _NUM.ratText(exact) : null,
                 exact: !approxNum, exactText: exactNumText, preciseValue: preciseValue,
                 explain: _vatExplain(vatMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat)
                     || _tipExplain(tipMarks, preciseValue != null ? preciseValue : value, unit, unitResult.cat) || angleExplain,
@@ -2819,6 +2884,7 @@
         var round = function (x) { return Math.round(x * 100) / 100; };
         return {
             title: mk.def ? 'VAT ' + rTxt + ' · stawka domyślna (inną dopisz, np. „… 8%”)' : 'VAT ' + rTxt,
+            tip: 'Rozpisz VAT ' + rTxt, // telefon pokazuje tylko przycisk, więc stawka stoi na nim
             unit: unit || '',
             rows: [['Netto', round(net)], ['VAT ' + rTxt, round(tax)], ['Brutto', round(gross)]],
         };
@@ -2899,18 +2965,214 @@
         }
         return null;
     }
+    /* ── ZWYKŁE ZDANIA (audyt 2027-01) ── ten sam kontrakt co synonimy: tylko gdy nic innego nie dało wyniku, wzorzec obejmuje cały wpis,
+       a wynik liczy istniejąca reguła (forma kanoniczna). Dni roboczych „od dziś” celowo nie ma: bez kalendarza świąt data byłaby zła. */
+    var _N = '\\d+(?:[.,]\\d+)?', _A = '(' + _N + '(?:\\s*(?:z[lł]|pln|eur|euro|usd|€|\\$))?)', _PCT = '(?:%|procent[a-zó]*)', _P = '(' + _N + ')\\s*' + _PCT;
+    var _LEN = '(mm|cm|dm|m|km)', _ROOM = '(?:(?:pok[oó]j|[sś]ciana|pod[lł]oga|sufit|dzia[lł]ka|salon|kuchnia|[lł]azienka|pole|powierzchnia|wymiary)\\s+(?:ma\\s+)?)?';
+    var _ASK_GROSS = '(?:na|to ile|ile|ile to|ile to jest|a ile to)\\s+brutto';
+    var _NATURAL_PCT = 3; // tyle pierwszych reguł daje goły procent ze zdania; Notatnik ich nie stosuje, żeby nie weszły do sumy
+    /** @type {Array<[RegExp, (m: RegExpMatchArray) => string]>} */
+    var _NATURAL = [
+        [_P + '\\s+ze?\\s+' + _A, function (m) { return m[1] + '% z ' + m[2]; }],
+        [_P + '\\s+to\\s+' + _A + '\\s*,?\\s+(?:to\\s+)?ile\\s+(?:to|jest|wynosi)\\s+(' + _N + ')\\s*%', function (m) { return m[1] + '% to ' + m[2] + ', ile ' + m[3] + '%'; }],
+        ['r[oó][zż]nica\\s+procentowa\\s+(' + _N + ')\\s+(?:i|a|oraz)\\s+(' + _N + ')', function (m) { return 'różnica procentowa między ' + m[1] + ' a ' + m[2]; }],
+        [_A + '\\s+(minus|plus)\\s+' + _P, function (m) { return m[1] + (m[2].toLowerCase() === 'plus' ? ' + ' : ' - ') + m[3] + '%'; }],
+        // VAT: słowa netto/brutto mówią, czym JEST kwota
+        [_A + '\\s+netto\\s*(?:\\+|plus)\\s*(?:(' + _N + ')\\s*%\\s*)?vat(?:\\s+(' + _N + ')\\s*%)?', function (m) { return _vatAsk(m, ' netto ile to brutto'); }],
+        [_A + '\\s+brutto\\s*(?:bez|minus|-|−)\\s*(?:(' + _N + ')\\s*%\\s*)?vat(?:\\s+(' + _N + ')\\s*%)?', function (m) { return _vatAsk(m, ' brutto ile to netto'); }],
+        ['netto\\s+z\\s+' + _A + '\\s+brutto(?:\\s+(?:przy\\s+|vat\\s+)?(' + _N + ')\\s*%)?', function (m) { return m[1] + ' brutto ile to netto' + _vatTail(m[2]); }],
+        ['brutto\\s+z\\s+' + _A + '\\s+netto(?:\\s+(?:przy\\s+|vat\\s+)?(' + _N + ')\\s*%)?', function (m) { return m[1] + ' netto ile to brutto' + _vatTail(m[2]); }],
+        // pensja: „na rękę” albo słowo „pensja” rozstrzyga, że to nie VAT
+        [_A + '\\s+na\\s+r[eę]k[eę]\\s+' + _ASK_GROSS, function (m) { return 'brutto z ' + m[1] + ' na rękę'; }],
+        ['(?:pensja|wyp[lł]ata|wynagrodzenie)\\s+' + _A + '\\s+(?:netto|na\\s+r[eę]k[eę])\\s+' + _ASK_GROSS, function (m) { return 'brutto z ' + m[1] + ' na rękę'; }],
+        ['(?:pensja|wyp[lł]ata|wynagrodzenie)\\s+' + _A + '\\s+brutto\\s+(?:na|to ile|ile|ile to)\\s+(?:netto|na\\s+r[eę]k[eę])', function (m) { return 'pensja ' + m[1] + ' brutto'; }],
+        ['(?:za\\s+)?(\\d+)\\s+([a-ząćęłńóśźż]+)\\s+od\\s+(dzi[sś]|dzisiaj|teraz|jutra|\\d{1,2}\\.\\d{1,2}\\.\\d{4})', function (m) {
+            return _isDateUnit(_plFold(m[2])) ? (/^jutra$/i.test(m[3]) ? 'jutro' : m[3]) + ' + ' + m[1] + ' ' + m[2] : '';
+        }],
+        [_ROOM + '(' + _N + ')\\s*' + _LEN + '?\\s*[x×]\\s*(' + _N + ')\\s*' + _LEN + '(?:\\s*,?\\s*(?:to\\s+)?ile\\s+(?:to\\s+)?(m2|m²|m\\^2|metr[oó]w(?:\\s+kwadratowych)?))?', function (m) {
+            return m[1] + ' ' + (m[2] || m[4]) + ' * ' + m[3] + ' ' + m[4] + (m[5] ? ' na m2' : '');
+        }],
+        [_ROOM + '(' + _N + ')\\s*' + _LEN + '?\\s*[x×]\\s*(' + _N + ')\\s*' + _LEN + '?\\s*[x×]\\s*(' + _N + ')\\s*' + _LEN, function (m) {
+            if (!m[4] && m[2] && m[2] !== m[6]) return ''; // „4 cm x 5 x 2 m”: nie wiadomo, czego jest 5
+            return m[1] + ' ' + (m[2] || m[4] || m[6]) + ' * ' + m[3] + ' ' + (m[4] || m[6]) + ' * ' + m[5] + ' ' + m[6];
+        }],
+        [_A + '\\s*[/:÷]\\s*(\\d+)\\s*(?:osoby|os[oó]b|os\\.?|ludzi)', function (m) { return m[1] + ' / ' + m[2]; }],
+    ].map(function (r) { return [new RegExp('^' + r[0] + '$', 'i'), /** @type {(m: RegExpMatchArray) => string} */ (r[1])]; });
+    /* dwie różne stawki w jednym zdaniu: nie zgadujemy, którą wybrać */
+    function _vatAsk(/** @type {RegExpMatchArray} */ m, /** @type {string} */ ask) { return m[2] && m[3] && m[2] !== m[3] ? '' : m[1] + ask + _vatTail(m[2] || m[3]); }
+    function _vatTail(/** @type {string|undefined} */ r) { return r ? ' ' + r + '%' : ''; }
+    /* „wzrost z 80 na 100”, „o ile % spadło z 200 do 150”: zmiana względem wartości początkowej, spadek z minusem */
+    var _CHANGE_RE = new RegExp('^(?:o\\s+ile\\s+' + _PCT + '\\s+)?(?:wzrost|wzros[lł][aoy]|wzr[oó]s[lł]|spadek|spad[lł][aoy]?|zmiana|podwy[zż]ka|obni[zż]ka|zdro[zż]a[lł][aoy]?|potania[lł][aoy]?)(?:\\s+(?:procentow[ay]|ceny|cena))?\\s+(?:z|ze|od)\\s+' + _A + '\\s+(?:na|do)\\s+' + _A + '$', 'i');
+    /* „2000 W przez 3 godziny po 1,10 zł za kWh” — bez flagi i: mW i MW to inne jednostki */
+    var _ENERGY_RE = new RegExp('^(' + _N + ')\\s*([kK]?[wW])\\s+przez\\s+(' + _N + ')\\s*(h|godz[a-zęy]*\\.?|min[a-zęy]*\\.?)\\s+(?:po|przy\\s+cenie)\\s+(' + _N + ')\\s*(?:zł|zl|pln|PLN)\\s*(?:za|\\/)\\s*(?:1\\s*)?[kK][wW][hH]$');
+    /** @param {string} raw @returns {EvaluateResult|null} */
+    function _tryNatural(raw, opts) {
+        var s = _joinThousandGroups(String(raw == null ? '' : raw).trim()).replace(/\s+/g, ' ').replace(/\s*[?=]+$/, ''), m;
+        if (!s || s.length > 120) return null;
+        var num = function (/** @type {string} */ x) { return parseFloat(x.replace(',', '.')); };
+        var note = !!(opts && opts.notepad); // notatka to też zwykły tekst: procent ze zdania nie może wejść do sumy
+        if (!note && (m = s.match(_CHANGE_RE))) {
+            var codes = _currencyTokenMap((opts && opts.fxRates) || {});
+            var unitOf = function (/** @type {string} */ x) { var u = x.replace(/[\d.,\s]/g, '').toLowerCase(); return codes[u] || u; };
+            // mała zmiana ma być widoczna: 0,001%, nie 0%
+            var show = function (/** @type {number} */ x, /** @type {number} */ digits) { return _formatLocaleNumber(x, Math.abs(x) < 0.01 ? 15 : digits); };
+            if (unitOf(m[1]) !== unitOf(m[2]) && unitOf(m[1]) && unitOf(m[2])) return null; // 80 zł → 100 eur: to nie ta sama skala
+            var a = num(m[1]), b = num(m[2]), ch = _pctDiff(String(a), String(b));
+            if (!ch) return null;
+            var word = b < a ? 'Spadek o ' : b > a ? 'Wzrost o ' : 'Bez zmian: ';
+            var how = { title: word + show(Math.abs(ch.value || 0), 2) + '%', textRows: [['Różnica', show(parseFloat((b - a).toPrecision(12)), 6).replace('-', '−')], ['Liczone od', show(a, 6) + ' (wartość początkowa)']], rows: [] };
+            ch.explain = how;
+            return ch;
+        }
+        if ((m = s.match(_ENERGY_RE))) {
+            var kwh = num(m[1]) * (/^k/i.test(m[2]) ? 1 : 0.001) * num(m[3]) / (/^min/.test(m[4]) ? 60 : 1), cost = _roundMoney(parseFloat((kwh * num(m[5])).toPrecision(12)));
+            return { value: cost, unit: 'zł', kind: 'money', text: _formatMoneyNumber(cost) + ' zł (energia: ' + _formatLocaleNumber(kwh, 3) + ' kWh)' };
+        }
+        // „M(H2O)” dopiero tutaj: gdy M to stała albo funkcja użytkownika, wygrywa ona
+        var own = ((opts && opts.constants) || []).some(function (/** @type {{ name?: string }} */ c) { return /^M(?:\(|$)/.test(c.name || ''); });
+        if (!note && !own && (m = s.match(/^M ?\( ?([A-Z[(]\S*) ?\)$/))) return /** @type {EvaluateResult|null} */ (evalScience('masa molowa ' + m[1]));
+        var bare = s.replace(/^(?:cena|kwota|koszt)\s+(?=\d)/i, '');
+        if (bare !== s && /%$/.test(bare)) {
+            var priced = _evaluateAny(bare, Object.assign({}, opts, { __noNatural: true }));
+            if (!_isEmptyResult(priced)) return priced;
+        }
+        s = bare;
+        for (var i = note ? _NATURAL_PCT : 0; i < _NATURAL.length; i++) {
+            if (!(m = s.match(_NATURAL[i][0]))) continue;
+            var expr = _NATURAL[i][1](m);
+            if (!expr || expr === s) continue;
+            var r = _evaluateAny(expr, Object.assign({}, opts, { __noNatural: true }));
+            if (!_isEmptyResult(r)) return r;
+        }
+        var ch2 = _chem();
+        return !note && ch2 && ch2.P.nearMiss ? ch2.P.nearMiss(s) : null;
+    }
+    /* [EN] Wynik z floata, w którym zera na końcu nie są prawdziwymi cyframi: ponad 2^53, z liczby dłuższej niż 15 cyfr
+       albo z częścią dziesiętną, na którą zabrakło miejsca w 15 cyfrach. Taki wynik dostaje „≈”. */
+    function _roundedBig(raw, r) {
+        if (!r || r.big || r.exact === false || r._exactKnown || typeof r.value !== 'number' || !isFinite(r.value) || r.text != null) return r;
+        var v = Math.abs(r.value), sig = _plainDecimalStr(v).replace('.', '').replace(/^0+|0+$/g, '').length;
+        var longLit = (String(raw).replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1').match(/\d+(?:[.,]\d+)?/g) || [])
+            .some(function (t) { return (/[.,]/.test(t) ? _digitsOf(t) : t.replace(/^0+/, '')).length > 15; });
+        var cut = v >= 1e9 && !Number.isInteger(v) && sig >= 15 && !(r.kind === 'money' && v < 1e13);
+        if (longLit || v > Number.MAX_SAFE_INTEGER || cut) r.exact = false;
+        return r;
+    }
+    /** @returns {EvaluateResult|null} */
+    function _tooBig() { return { value: null, unit: null, error: 'overflow', text: 'Liczba za duża', kind: 'number' }; }
+    /* [EN] Skąd jest liczba w działaniu (known dla tryExactCalc). Dokładna jest wpisana przez człowieka i wynik z ułamkiem. Wynik bez ułamka
+       (√3, π), „ans” i liczby policzone po drodze (333333,333333333 tys) to przybliżenia na 15 cyfrach; do 12 cyfr zapis jest pełny.
+       lits: [{ text, ratio }] — ratio „1÷30”, null = przybliżenie, '' = dokładnie to, co w zapisie. */
+    function _digitsOf(t) { return t.replace(/[.,]/g, '').replace(/^0+|0+$/g, ''); }
+    function _numberSource(raw, lits) {
+        var typed = null;
+        return function (tok) {
+            var d = _digitsOf(tok), hit = lits.filter(function (l) { return l.text.replace(',', '.') === tok; })[0];
+            if (hit) return hit.ratio === '' ? undefined : hit.ratio;
+            if (d.length <= 12) return undefined;
+            if (lits.some(function (l) { return _digitsOf(l.text) === d; })) return null; // ten sam wynik razy 10, 100… („tys”)
+            if (!typed) typed = (String(raw).replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '$1').match(/\d+(?:[.,]\d+)?/g) || []).map(_digitsOf);
+            return typed.indexOf(d) >= 0 ? undefined : null;
+        };
+    }
+    /** @returns {EvaluateResult|null} */
+    function _bigResult(exact, ex6) {
+        var N = _numeric();
+        return {
+            big: true, bigStr: ex6.str, text: N.groupBigIntStr(ex6.str), kind: 'number', exact: ex6.exact && !exact.rough, _exactKnown: !exact.rough,
+            exactText: ex6.exact || exact.rough ? null : N.groupBigIntStr(N.exactToDecimal(exact, 15).str),
+        };
+    }
+    /* [EN] Zmienna notatnika i „ans” potrafią wstawić do działania tysiące cyfr, a wzorce walut, jednostek i procentów mają na nich
+       koszt kwadratowy (9^8192: 23 s). Czyste działanie z taką liczbą liczy się więc dokładnie PRZED nimi. Liczy się długość LICZBY,
+       nie działania: 40 cen w jednej linii to zwykła droga. Gdy obok jest coś jeszcze
+       (sqrt, %, zł), a liczba ma ponad 308 cyfr, i tak nie mieści się we floacie — uczciwe „Liczba za duża”. null = zwykła droga. */
+    var _OVER_FLOAT_RE = /(?:^|[^\d.,])\d{309}/;
+    /** @returns {EvaluateResult|null} */
+    function evaluateLong(raw, options) {
+        var s = String(raw == null ? '' : raw);
+        if (!/\d(?:\s?\d){99}/.test(s)) return null; // także wklejona z odstępami co trzy cyfry
+        var N = _numeric(), q = N.tryExactCalc ? N.tryExactCalc(s, _numberSource(s, (options && options.literals) || [])) : null;
+        if (!q) return _OVER_FLOAT_RE.test(s) ? _tooBig() : null;
+        if (q.error) return q.error === 'div0' ? { value: null, unit: null, error: 'div0', text: 'Nie dzielimy przez 0', kind: 'number' } : _tooBig();
+        var ex6 = N.exactToDecimal(q, 6);
+        if (ex6.str.replace(/[-.]/g, '').length > 15) return _bigResult(q, ex6);
+        return { value: Number(N.exactToDecimal(q, 30).str), unit: null, text: null, kind: 'number', exact: ex6.exact && !q.rough, _exactKnown: !q.rough };
+    }
+    /** @param {string} raw wyrażenie użytkownika
+     *  @param {import("./smart-parser").ParserEvaluateOptions} [options] fxRates, fxReady, constants, lastAnswer, unitDefs, …, debug
+     *  @returns {EvaluateResult} plain object — app opakowuje makeVal() */
     function evaluate(raw, options) {
+        var longRes = evaluateLong(raw, options);
+        if (longRes) return longRes;
+        return _roundedBig(raw, _evaluateAny(raw, options));
+    }
+    function _evaluateAny(raw, options) {
         var opts = options || {};
         var core = _evaluateCore(raw, opts);
         if (opts.__noSynonyms || !_isEmptyResult(core)) return core;
         var alt = _trySynonyms(raw, opts);
-        return alt || core;
+        if (alt) return alt;
+        var natural = opts.__noNatural ? null : _tryNatural(raw, opts);
+        if (natural) return natural;
+        var div = opts.notepad ? null : _colonAsDivision(String(raw || '')); // w Notatniku „16:9” zostaje tekstem i nie wchodzi do sumy
+        return div ? _evaluateCore(div, opts) : core;
+    }
+    /* Koniec jednego czynnika od miejsca i: liczba, stała, nawias, |…|, pierwiastek albo funkcja, także mnożone bez znaku
+       („2π”, „2 π”, „2(1+2)”), z potęgą, silnią i %. Liczba po spacji to już nie ten czynnik. -1 = brak. */
+    function _factorEnd(s, i) {
+        i += (/^\s*/.exec(s.slice(i)) || [''])[0].length;
+        var from = i, m, k, d;
+        for (;;) {
+            if ((m = /^\s+(?=[^\s\d.,])/.exec(s.slice(i)))) { k = i; i += m[0].length; } else k = -1;
+            if ((m = /^[⁰¹²³⁴⁵⁶⁷⁸⁹]*[√∛∜]\s*/.exec(s.slice(i)))) i += m[0].length; // „√4”: pierwiastek bierze następny czynnik
+            m = /^(?:\d[\d.,]*(?:e[+\-−]?\d+)?|[.,]\d+|π|(?:pi|e)(?![a-z(])|\|[^|]+\|)/i.exec(s.slice(i));
+            if (m) i += m[0].length;
+            else if ((m = /^(?:[a-zA-Z√∛∜]+\d*(?:_\d+)?(?:\^\(?\d+\)?)?)?\(/.exec(s.slice(i)))) {
+                for (k = i + m[0].length, d = 1; k < s.length && d; k++) d += s[k] === '(' ? 1 : s[k] === ')' ? -1 : 0;
+                if (d) return -1;
+                i = k;
+            } else {
+                if (k >= 0) i = k; // spacja przed działaniem albo słowem zostaje poza czynnikiem
+                break;
+            }
+            i += (/^[!²³%°]*/.exec(s.slice(i)) || [''])[0].length;
+            if ((m = /^\s*\^\s*[+\-−]?/.exec(s.slice(i)))) {
+                i = _factorEnd(s, i + m[0].length);
+                if (i < 0) return -1;
+            }
+        }
+        return i > from ? i : -1;
+    }
+    /* Szkolne „:” to dzielenie (1/2:4 = 0,125), ale dopiero gdy nic innego nie dało wyniku. Nie ruszamy godzin (14:30),
+       proporcji (3:4=x:8) ani kilku „:” obok siebie (1:2:3, 10:2,5:2). Ułamek za „:” dzieli w całości, tak jak jest narysowany:
+       1/2:1/4 = 2, także (1)/(4), −1/4, 1,5/3 i 2/3^2. */
+    function _colonAsDivision(s) {
+        if (!/[\dπ)|a-zÀ-ſ²³!%€$£]\s*:\s*[\d(π√∛∜|a-z.,+\-−]/i.test(s) || /=/.test(s) || /(?:^|[^\d.,\/)*×·÷:^])(?:[01]?\d|2[0-4]):[0-5]\d(?!\d)/.test(s)) return null;
+        // licznik „:” osobno dla każdego nawiasu i |…|; dwuargumentowe + − zaczyna nowy składnik (6:2 + 8:4), znak liczby (10:−2:5, 2e-3) nie
+        var seen = [0], open = [''], i, top;
+        for (i = 0; i < s.length; i++) {
+            top = seen.length - 1;
+            if (s[i] === '(' || (s[i] === '|' && open[top] !== '|')) { seen.push(0); open.push(s[i]); }
+            else if (top && (s[i] === ')' || s[i] === '|')) { seen.pop(); open.pop(); }
+            else if (/[+\-−]/.test(s[i])) { if (!/(?:^|[+\-−*×·÷/:^(|]|\d[eE])$/.test(s.slice(0, i).replace(/\s+$/, ''))) seen[top] = 0; }
+            else if (s[i] === ':' && ++seen[top] > 1) return null;
+        }
+        for (i = s.length - 1; i > 0; i--) {
+            if (s[i] !== ':') continue;
+            var from = i + 1 + (/^\s*[+\-−]?/.exec(s.slice(i + 1)) || [''])[0].length, mixed = /^\s*\d+ \d+ ?\/ ?\d+(?![\d.,])/.exec(s.slice(from));
+            var end = mixed ? from + mixed[0].length : _factorEnd(s, from), frac = !!mixed, sl, e;
+            while (!mixed && end > 0 && (sl = /^\s*\//.exec(s.slice(end))) && (e = _factorEnd(s, end + sl[0].length)) > 0) { end = e; frac = true; }
+            s = s.slice(0, i) + '/' + (frac ? '(' + s.slice(i + 1, end).trim() + ')' + s.slice(end) : s.slice(i + 1));
+        }
+        return s;
     }
 
     var API = {
         buildUnitRegistry: buildUnitRegistry,
         resolveCurrencyExpression: resolveCurrencyExpression,
         dropEmptyListSlots: _dropEmptyListSlots,
+        evaluateLong: evaluateLong,
         currencyTokenMap: _currencyTokenMap,
         currencyTokenRe: _currencyTokenRe,
         currencyDisplay: _currencyDisplay,
@@ -2935,6 +3197,7 @@
         isFuncConst: isFuncConst,
         funcConstBody: funcConstBody,
         knownConstUnit: knownConstUnit,
+        unitKey: _unitKey,
         resolveCalcAnswer: resolveCalcAnswer,
         resolveCalcConstants: resolveCalcConstants,
         resolveFunctionConstants: resolveFunctionConstants,

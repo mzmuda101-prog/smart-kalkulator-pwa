@@ -127,13 +127,14 @@ test('hybrydowy wskaźnik w rogach i poziomy dymek wariantów (główny znak + p
   await expect(key(page, 'lim_{x→□⁻}').locator('.calc-btn-alt--tr')).toHaveText('0⁻');
   await tab(page, 'basic').click();
 
-  // Przytrzymanie √□ otwiera poziomy dymek z głównym √□ na 1. pozycji i wariantami obok
+  // Przytrzymanie √□ otwiera poziomy dymek z samymi wariantami (bez powtórki √□)
   const sq = await key(page, '√□').boundingBox();
   await page.mouse.move(sq.x + sq.width / 2, sq.y + sq.height / 2);
   await page.mouse.down();
   await expect(page.locator('.calc-alt-pop')).toBeVisible();
-  await expect(page.locator('.calc-alt-pop .calc-alt-opt').first()).toHaveText('√□');
-  const cube = await page.locator('.calc-alt-pop .calc-alt-opt').nth(1).boundingBox(); // ∛ rysowany jako √ z małym stopniem (bez znaku ∛)
+  await expect(page.locator('.calc-alt-pop .calc-alt-opt')).toHaveCount(3);
+  await expect(page.locator('.calc-alt-opt[aria-label="pierwiastek kwadratowy"]')).toHaveCount(0);
+  const cube = await page.locator('.calc-alt-pop .calc-alt-opt').first().boundingBox(); // ∛ rysowany jako √ z małym stopniem (bez znaku ∛)
   await page.mouse.move(cube.x + cube.width / 2, cube.y + cube.height / 2, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator('#calcExpr')).toHaveValue('∛(□)');
@@ -271,7 +272,7 @@ test('Liczby → Wzory i przytrzymanie = w Liczby nie gubi pozycji kursora (brak
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
   await expect(page.locator('.calc-alt-pop')).toBeVisible();
-  const opt = await page.locator('.calc-alt-opt', { hasText: /^=$/ }).boundingBox();
+  const opt = await page.locator('.calc-alt-opt', { hasText: /^x=$/ }).boundingBox();
   await page.mouse.move(opt.x + opt.width / 2, opt.y + opt.height / 2, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator('#calcExpr')).toHaveValue('7=');
@@ -322,7 +323,7 @@ test('„=”: stuknięcie liczy, przytrzymanie i przesunięcie wstawia znak =, 
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await page.mouse.down();
     await expect(page.locator('.calc-alt-pop')).toBeVisible();
-    const opt = await page.locator('.calc-alt-opt', { hasText: /^=$/ }).boundingBox();
+    const opt = await page.locator('.calc-alt-opt', { hasText: /^x=$/ }).boundingBox();
     await page.mouse.move(opt.x + opt.width / 2, opt.y + opt.height / 2, { steps: 4 });
     await page.mouse.up();
   };
@@ -410,15 +411,17 @@ test('tryb „Zdanie” chowa przełącznik, a klawiatura fizyczna obsługuje ch
   await expect(page.locator('.calc-keys-toggle:visible')).toHaveCount(0);
 });
 
-test('aparat poza polem tekstowym (≥44×44) i szerszy przycisk kasowania ⌫', async ({ page }) => {
+test('aparat poza polem tekstowym (≥44×44, na pasku komputera 40×40) i szerszy przycisk kasowania ⌫', async ({ page }) => {
   await open(page);
   // Aparat nie leży już wewnątrz .calc-expr-wrap i dokładnie 1 przycisk jest widoczny
   await expect(page.locator('.calc-expr-wrap .calc-scan-btn')).toHaveCount(0);
   const cam = page.getByRole('button', { name: 'Odczytaj wzór ze zdjęcia' });
   await expect(cam).toHaveCount(1);
   const camBox = await cam.boundingBox();
-  expect(camBox.width).toBeGreaterThanOrEqual(44);
-  expect(camBox.height).toBeGreaterThanOrEqual(44);
+  // komputer z myszą: trzy przyciski paska mają po 40 px (decyzja Mateusza, przegląd „ludzkie oko”); palec dalej 44 px
+  const min = await page.evaluate(() => innerWidth >= 1024 && !matchMedia('(pointer: coarse)').matches) ? 40 : 44;
+  expect(camBox.width).toBeGreaterThanOrEqual(min);
+  expect(camBox.height).toBeGreaterThanOrEqual(min);
 
   // W trybie Wzory przycisk ⌫ jest wyraźnie szerszy niż strzałki ←/→
   await toggle(page).click();

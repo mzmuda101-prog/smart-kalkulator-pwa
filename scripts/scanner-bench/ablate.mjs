@@ -7,11 +7,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WORKER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../js/formula-ocr-worker.js');
-const PREP = 'g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.whitenBackground(m.img))';
+const PREP = 'g.MATM0_FIMG.cleanPaper(g.MATM0_FIMG.inkOnWhite(g.MATM0_FIMG.whitenBackground(m.img)))';
 
 /** krok → lista [szukany tekst, zamiennik] */
 export const STEPS = /** @type {Record<string, [string, string][]>} */ ({
-    whiten: [], // składane z clean w prep()
+    whiten: [], // whiten, ink i clean: złożenie pozostałych kroków niżej
+    ink: [],
     clean: [],
     deskew: [['const flat = g.MATM0_FIMG.deskew(cleaned);', 'const flat = { img: cleaned, angle: 0 };'],
         ['const cand = flat.angle ? cands[c] : g.MATM0_FIMG.deskew(cands[c]).img;', 'const cand = cands[c];']],
@@ -32,8 +33,8 @@ export function ablatedWorker(/** @type {string[]} */ names) {
     let src = fs.readFileSync(WORKER, 'utf8');
     names = names.filter((n) => n !== 'cache');
     for (const n of names) if (!(n in STEPS)) throw new Error('nieznany krok ablacji: ' + n + ' (znane: ' + Object.keys(STEPS).join(', ') + ')');
-    const w = names.includes('whiten'), c = names.includes('clean');
-    if (w || c) src = replaceOnce(src, PREP, c ? (w ? 'm.img' : 'g.MATM0_FIMG.whitenBackground(m.img)') : 'g.MATM0_FIMG.cleanPaper(m.img)');
+    const prep = [['whiten', 'whitenBackground'], ['ink', 'inkOnWhite'], ['clean', 'cleanPaper']].filter(([n]) => !names.includes(n));
+    if (prep.length < 3) src = replaceOnce(src, PREP, prep.reduce((x, [, f]) => `g.MATM0_FIMG.${f}(${x})`, 'm.img'));
     if (names.includes('lines') && names.includes('trim')) throw new Error('lines i trim razem: podaj osobno');
     for (const n of names) for (const [a, b] of STEPS[n]) {
         if (n === 'deskewLine' && names.includes('deskew')) continue;

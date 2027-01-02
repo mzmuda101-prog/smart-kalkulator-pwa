@@ -890,7 +890,8 @@
             var minRem = df.resultShrinkMinRem != null ? df.resultShrinkMinRem : 1.2;
             return Math.max(12, rootFs * minRem * RESULT_SHRINK); // [EN] jeden próg — bez drugiego „hard min"
         }
-        function _calcResultBaseFontPx() {
+        /** @param {boolean} [drawn] wynik-rysunek ma własny zapas wysokości, pasek pod nim go nie zmniejsza */
+        function _calcResultBaseFontPx(drawn) {
             var rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
             var df = _displayFontTune();
             var rem = df.resultRem != null ? df.resultRem : (_isCalcMobileLayout() ? 2.5 : 3);
@@ -902,6 +903,8 @@
             // [EN] klamra w polu (fx-rows): wynik mniejszy o ~1/4, żeby wiersze nie spadały do 0,36× — z umiarem, wynik dalej duży
             var dispR = calcResult && calcResult.closest('.calc-display');
             if (dispR && dispR.classList.contains('fx-rows')) rem *= 0.75;
+            // [EN] najmniejszy telefon z paskiem „Kroki”/„Rozpisz” pod wynikiem: bez tego wynik prawie na nim leży (ta sama reguła w styles.css)
+            else if (!drawn && !document.body.classList.contains('calc-sentence') && dispR && /has-(steps|breakdown)-tip/.test(dispR.className) && window.matchMedia('(max-width: 359px) and (max-height: 700px)').matches) rem *= 0.85;
             return rem * rootFs;
         }
         function _isDefaultResultFlat(flat) {
@@ -1058,13 +1061,16 @@
             // 1 234 567,89 przy 36 px). Mały zapas przy już złamanym wyniku — bez migotania 1↔2 przy kasowaniu.
             var fsLine = _largestLineFitPx(maxW, floorPx, basePx, line, row);
             var wrapCap = _wrapFontCapPx();
+            // [EN] znaczek „?” zabiera miejsce, ale sam nie łamie liczby: próg liczymy jak dla wiersza bez niego
+            var mark = row.querySelector && row.querySelector('#calcDoubt');
+            var shrink = RESULT_SHRINK * (maxW / (maxW + (mark && !mark.hidden ? mark.offsetWidth + (parseFloat(getComputedStyle(row).columnGap) || 0) : 0)));
             var lineKey = line + '|' + maxW + '|' + basePx + '|' + window.innerHeight; // [EN] inna wysokość (klawiatura, podział ekranu) = decyzja od nowa
             var lineFits = !_calcResultOverflows(maxW, row, line, fsLine, true, false);
             // [EN] Poza trybem 2 linii pułap jest szacunkiem; po złamaniu ekranik oddaje miejsce rysunkowi wzoru i prawdziwy
             //      pułap bywa dużo niższy (reakcja na iPhonie 13: szacunek 31,8 px, po złamaniu 23 px). Gdy wynik po złamaniu
             //      wrócił przez to do 1 linii, pamiętamy to dla tej treści — inaczej łamał i prostował się co ~300 ms bez końca.
             if (lineFits && !liveWrap && _oneLineAfterWrapKey === lineKey) return { targetMarkup: line, wrapLines: 1, fontPx: fsLine };
-            if (fsLine >= wrapCap * (liveWrap ? RESULT_SHRINK + 0.06 : RESULT_SHRINK) && lineFits) { // [EN] łam dopiero, gdy 1 wiersz musiałby zmaleć o > 20%
+            if (fsLine >= wrapCap * (liveWrap ? shrink + 0.06 : shrink) && lineFits) { // [EN] łam dopiero, gdy 1 wiersz musiałby zmaleć o > 20%
                 if (liveWrap) _oneLineAfterWrapKey = lineKey;
                 if (!_resultAnimActive()) { _calcResultWrapLines = 1; _syncResultWhiteSpace(); }
                 return { targetMarkup: line, wrapLines: 1, fontPx: fsLine };
@@ -1269,16 +1275,14 @@
         //      dokładne cyfry zostają w ans, historii i polu po „=”.
         var _bigSciCtx = null;
         function _bigSciFlat(flat, maxW, floorPx) {
-            var m = /^([−-]?)(\d{16,})$/.exec(String(flat).replace(/[\s\u00a0\u202f]/g, ''));
-            if (!m || !calcResult || !(maxW > 0)) return flat;
+            var sci = calcResult && maxW > 0 ? window.MATM0_NUMERIC.bigToSci(flat, 16) : null;
+            if (!sci) return flat;
             var cx = _bigSciCtx || (_bigSciCtx = document.createElement('canvas').getContext('2d'));
             var cs = getComputedStyle(calcResult);
             cx.font = cs.fontWeight + ' ' + floorPx + 'px ' + cs.fontFamily;
             if (cx.measureText(flat).width <= 2 * maxW * 0.95) return flat;
-            var d = m[2], e = d.length - 1, rs = ((BigInt(d.slice(0, 8)) + 5n) / 10n).toString(); // [EN] 7 cyfr, zaokrąglone
-            if (rs.length > 7) { rs = rs.slice(0, 7); e++; }
-            var SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', mant = rs.charAt(0) + (rs.slice(1).replace(/0+$/, '') ? ',' + rs.slice(1).replace(/0+$/, '') : '');
-            return '≈ ' + (m[1] ? '−' : '') + mant + ' · 10' + String(e).replace(/\d/g, function (c) { return SUP.charAt(+c); });
+            var approxOn = _calcResultSiblings().some(function (el) { return !el.hidden; }); // [EN] osobny znak ≈ już stoi przed wynikiem
+            return (approxOn ? '' : '≈ ') + sci.text;
         }
         // ===== Wynik jak wzór (v1.09.50, Mateusz 2026-12-15) =====
         // [EN] Wynik silnika matematycznego (kind 'steps') ze strukturą (ułamek, potęga, pierwiastek, funkcja, indeks) rysuje MathLive
@@ -1329,7 +1333,7 @@
             if (calcResultDraw) { calcResultDraw.hidden = true; calcResultDraw.textContent = ''; }
         }
         // [EN] Wysokość dla wyniku: wnętrze panelu minus pozostałe wiersze siatki, odstępy i to, czego potrzebuje wzór w swojej skali,
-        //      (jak _fitCalcFormula: skala z szerokości, nie mniej niż 0,5). Z panelu, nie z bieżących wierszy — te bywają po starym układzie.
+        //      (_fxNeed z _fitCalcFormula w app.js: jedna linijka w skali z szerokości albo dwie, gdy zapis się na nie łamie). Z panelu, nie z bieżących wierszy — te bywają po starym układzie.
         function _resultDrawAvailH(row, disp, basePx) {
             if (_calcSentence()) return basePx * 4; // [EN] „Zdanie”: panel rośnie razem z wynikiem
             var wrap = calcExpr && calcExpr.parentElement, cs = getComputedStyle(disp), gap = parseFloat(cs.rowGap) || 0;
@@ -1342,8 +1346,8 @@
             }
             var need = 44;
             if (calcFormula && !calcFormula.hidden && calcFormula.firstElementChild) {
-                var ink = calcFormula.firstElementChild, w = ink.offsetWidth, fpx = parseFloat(getComputedStyle(ink).fontSize) || 20;
-                need = ink.offsetHeight * (w ? Math.max(Math.max(0.5, 10 / fpx), Math.min(1, Math.max(1, calcFormula.clientWidth - 16) / w)) : 1) + 6;
+                var ink = calcFormula.firstElementChild;
+                need = (ink._fxNeed || ink.offsetHeight) + 6;
             }
             free -= Math.max(0, n - 1) * gap;
             return Math.max(free / 2, free - need); // [EN] gdy obu brakuje miejsca, wynik bierze do połowy panelu, a wzór (wysoki: lim, ∫ z ułamkiem) oddaje resztę
@@ -1363,7 +1367,7 @@
             calcResult.classList.remove('is-overflow');
             row.classList.add('has-draw'); disp.classList.add('has-draw');
             calcResultDraw.hidden = false;
-            var basePx = _calcResultBaseFontPx(), W = _calcResultMaxWidth(row), H = _resultDrawAvailH(row, disp, basePx);
+            var basePx = _calcResultBaseFontPx(true), W = _calcResultMaxWidth(row), H = _resultDrawAvailH(row, disp, basePx);
             var key = tex + '|' + W + '|' + Math.round(H) + '|' + basePx;
             if (key === _drawKey) return true;
             _drawKey = key;
@@ -1527,6 +1531,7 @@
             invalidateMaxWCache: _invalidateCalcMaxWCache,
             markResultAnim: _markResultAnim,
             resultAnimActive: _resultAnimActive,
+            resultBaseFontPx: _calcResultBaseFontPx,
             resetCalcResultFont: _resetCalcResultFont,
             syncResultWrapLayout: _syncResultWrapLayout,
             calcResultFullText: _calcResultFullText,

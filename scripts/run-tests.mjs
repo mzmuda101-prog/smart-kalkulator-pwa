@@ -37,6 +37,7 @@ const SUITES = [
     'test/engine-debug.js',
     'test/baseline.js',
     // regresje obszarowe
+    'test/duze-liczby.js',
     'test/notepad-oracle.js',
     'test/notepad-worker-parity.js',
     'test/notepad-caret.js',
@@ -47,11 +48,16 @@ const SUITES = [
     'test/timezone-regression.js',
     'test/hint-rules.js',
     'test/synonyms.js',
+    'test/natural-input.js', // [EN] zwykłe zdania i podpowiedzi zamiast ślepych zaułków (audyt 2027-01)
     'test/math-steps.js',
+    'test/algebra-native.js', // [EN] algebra na natywnym modelu kroków: walidator, plan, opisy, „Pokaż przejście”, karty błędów
+    'test/calculus-native.js', // [EN] pochodne i całki na natywnym modelu kroków: walidator, plan, przejścia, zwijany rachunek, karty błędów
+    'test/steps-human.js', // [EN] treść kroków jak u korepetytora: NWW, skracanie z dziedziną, sprawdzenia, zdania
     'test/school-factor.js',
     'test/math-calculus.js',
     'test/derivatives-cw6.js',
     'test/math-fns.js',
+    'test/function-actions.js', // [EN] f(x) = …, h(t) = …: polecenia pod polem liczą, zapisana funkcja nie psuje jednostek
     'test/graph-eval.js',
     'test/graph-engine.js',
     'test/math-limits.js',
@@ -77,6 +83,7 @@ const SUITES = [
     'test/chem-redox.js',
     'test/handbook.js',
     'test/step-popovers.js',
+    'test/formula-popups.js', // [EN] litery pod „W tym zadaniu:” = litery wzoru w dymku, w całej bazie zadań
     'test/results-unchanged.js',
     'test/step-why.js',
     'test/step-coverage.js',
@@ -86,8 +93,11 @@ const SUITES = [
     'test/solve-methods.js',
     'test/step-focus.js',
     'test/formula-keys.js',
+    'test/result-carry.js', // [EN] pełna wartość pod wynikiem po „=”: tylko przy tej liczbie, w tym polu
     'test/result-screen-guard.js', // [EN] stan ekranika: wynik ustawia tylko showCalcScreen, rysuje tylko potok z animacją
     'test/formula-image.js',
+    'test/scanner-crop.js', // [EN] wzór bez krawędzi: wycinek dla modelu co do bajtu jak bez szukania krawędzi
+    'test/scanner-rereads.mjs', // [EN] powtórne odczyty wycinka: z dwukropkiem jeden zamiast pięciu
     'test/scanner-view.js',
     'test/scanner-auto.js',
     'test/formula-model-manifest.js',

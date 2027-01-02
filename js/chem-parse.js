@@ -19,7 +19,7 @@
 
     const SUB = '₀₁₂₃₄₅₆₇₈₉', SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
     // tylko strzałki (Mateusz 2026-12-13): „=” zostaje dla matematyki; bez „-->” („OH-->” to jon OH⁻ i strzałka), bez „↔” (rezonans, nie równowaga)
-    const ARROW_AT = /^\s*(<=>|⇌|⇄|->|→|⟶)\s*/;
+    const ARROW_AT = /^\s*(<=>|⇌|⇄|->|=>|→|⇒|⟶)\s*/; // „=>” i „⇒” to zwykła strzałka (audyt 2027-01)
     // niemetale i półmetale: „O2-” może być O²⁻ albo O₂⁻ (pytamy), a w „po kolei” idą po metalach
     const NONMETALS = new Set(['H', 'He', 'B', 'C', 'N', 'O', 'F', 'Ne', 'Si', 'P', 'S', 'Cl', 'Ar', 'As', 'Se', 'Br', 'Kr', 'Te', 'I', 'Xe', 'At', 'Rn']);
 
@@ -185,10 +185,10 @@
 
     // środowisko na końcu wpisu (K2c): „w środowisku kwaśnym / zasadowym / obojętnym”, „acidic / basic / neutral”
     const MEDIUM_TAIL = /(?:\s*[,;]\s*|\s+)(?:(?:w\s+)?[sś]rodowisk[uo]\s+|in\s+)?(kwa[sś]n(?:ym|e)|zasadow(?:ym|e)|oboj[eę]tn(?:ym|e)|acidic|basic|alkaline|neutral)(?:\s+(?:medium|solution))?$/i;
-    /** napis do odczytu: normalize bez słowa „zbilansuj”, środowiska na końcu i końcowego „=”/„?” („… -> H2O =”) @param {string} raw */
+    /** napis do odczytu: normalize bez słowa „zbilansuj”/„uzgodnij”, środowiska na końcu i końcowego „=”/„?” („… -> H2O =”) @param {string} raw */
     function prep(raw) {
         const nm = normalizeMap(raw);
-        const p = /^(?:zbilansuj|zbilansować|bilansuj|balance) /i.exec(nm.s), t = / ?[=?]+$/.exec(nm.s);
+        const p = /^(?:zbilansuj|zbilansować|bilansuj|uzgodnij|balance)(?:: ?| )(?:(?:reakcj[eę]|r[oó]wnanie(?: reakcji)?)(?:: ?| ))?/i.exec(nm.s), t = / ?[=?]+$/.exec(nm.s);
         const from = p ? p[0].length : 0;
         let to = t ? t.index : nm.s.length;
         /** @type {Medium|null} */ let medium = null;
@@ -203,7 +203,7 @@
             if (sIdx < to && nm.map[sIdx] && nm.map[to - 1]) mediumSpan = [nm.map[sIdx][0], nm.map[to - 1][1]];
             to = from + mm.index;
         }
-        return { s: nm.s.slice(from, Math.max(from, to)), map: nm.map.slice(from, Math.max(from, to)), word: p ? [nm.map[0][0], nm.map[p[0].length - 2][1]] : null, medium, mediumSpan };
+        return { s: nm.s.slice(from, Math.max(from, to)), map: nm.map.slice(from, Math.max(from, to)), word: p ? [nm.map[0][0], nm.map[p[0].trimEnd().length - 1][1]] : null, medium, mediumSpan };
     }
     /** @param {string} s @param {Tok[]|null} tk @param {Medium|null} [medium] @returns {Reaction|null} */
     function reactionIn(s, tk, medium = null) {
@@ -368,7 +368,42 @@
         return 'Nie umiem przeczytać wzoru ' + bad;
     }
 
-    const API = { NONMETALS, whyNot, normalize, parseReaction, drawCe, drawLatex, chargeTail, parseSpecies, molarMass, speciesCe, speciesText, reactionCe, reactionText, allTerms };
+    /** małe litery, które po poprawieniu dają symbole pierwiastków: „h2o”, „fe2o3”, „ca(oh)2” @param {string} w */
+    const lowerFormula = (w) => {
+        const words = /^[a-z][a-z\d()]*$/.test(w) ? w.match(/[a-z]+/g) || [] : [];
+        // ok[i] = reszta od i dzieli się na symbole; od końca, bo rekurencja na „cococo…z” rosła wykładniczo i zamrażała kartę
+        const splits = (/** @type {string} */ s) => {
+            const ok = new Array(s.length + 1).fill(false);
+            ok[s.length] = true;
+            for (let i = s.length - 1; i >= 0; i--) ok[i] = [1, 2].some((n) => i + n <= s.length && ok[i + n] && EL()[s[i].toUpperCase() + s.slice(i + 1, i + n)]);
+            return ok[0];
+        };
+        return words.length > 0 && words.every(splits);
+    };
+    /**
+     * wpis, który prawie jest chemią i nic innego go nie policzyło: „Fe + O2 = Fe2O3”, „fe + o2 -> fe2o3”, „masa molowa h2o”.
+     * „+” i brak indeksu 1 odróżniają reakcję od wzorów z fizyki (P1V1 = P2V2) @param {string} raw
+     */
+    function nearMiss(raw) {
+        const say = (/** @type {string} */ text) => ({ value: null, unit: null, text, kind: 'chem', error: 'chem' });
+        const mass = /^(?:masa molowa|molar mass)(?: (?:of|z|dla))? (\S+)$/i.exec(raw);
+        if (mass) return lowerFormula(mass[1]) ? say('Symbole pierwiastków piszemy wielką literą, np. H2O, NaCl') : null;
+        if (raw.indexOf('+') < 0) return null;
+        const eq = raw.split('=');
+        if (eq.length === 2 && !/[<>]/.test(raw) && !/[A-Za-z]1(?!\d)/.test(raw)) {
+            const fixed = eq[0].trim() + ' -> ' + eq[1].trim(), r = parseReaction(fixed);
+            const terms = r ? allTerms(r) : [], isCompound = (/** @type {Species} */ t) => Object.keys(t.atoms).length > 1;
+            // znak rozpoznawczy: związek z indeksem (Fe2O3) albo związek i cząsteczka pierwiastka (Na + Cl2 = NaCl); „A + B = C” i „F = m*a” nie mają żadnego
+            if (terms.some((t) => isCompound(t) && /\d/.test(t.formula)) || (terms.some(isCompound) && terms.some((t) => /^(?:H|N|O|F|Cl|Br|I)2$/.test(t.formula)))) return say('Użyj strzałki -> zamiast =');
+        }
+        const sides = raw.split(/\s*(?:<=>|->|=>|→|⇌)\s*/);
+        const toks = sides.join(' + ').split(/\s*\+\s*/).map((x) => x.replace(/^\d+ ?/, ''));
+        return sides.length === 2 && toks.some((x) => /\d/.test(x)) && toks.every(lowerFormula) ? say('Symbole pierwiastków piszemy wielką literą, np. Fe, O2, H2O') : null;
+    }
+    /** składniki masy molowej w kolejności ze wzoru @param {Species} sp */
+    const massParts = (sp) => Object.keys(sp.atoms).map((el) => ({ el, n: sp.atoms[el], mass: EL()[el].mass }));
+
+    const API = { NONMETALS, nearMiss, massParts, whyNot, normalize, parseReaction, drawCe, drawLatex, chargeTail, parseSpecies, molarMass, speciesCe, speciesText, reactionCe, reactionText, allTerms };
     g.MATM0_CHEM = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

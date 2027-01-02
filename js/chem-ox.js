@@ -549,7 +549,7 @@
         const fail = (/** @type {string} */ msg) => ({ value: null, unit: null, text: msg, kind: 'chem', error: 'chem' });
         const ok = (/** @type {string} */ text) => ({ value: null, unit: null, kind: 'chem', text, explain: { title: 'Stopnie utlenienia', steps: [], chem: true } });
         const organic = (/** @type {string} */ x) => 'W ' + x + ' stopnie zależą od budowy cząsteczki (związek organiczny z N, S albo P): ze wzoru sumarycznego nie da się ich ustalić';
-        if (/(?:->|→|⟶|<=>|⇌|⇄)/.test(cmd.target)) {
+        if (/(?:->|=>|→|⇒|⟶|<=>|⇌|⇄)/.test(cmd.target)) {
             const r = P.parseReaction(cmd.target);
             if (!r) return fail(P.whyNot(cmd.target) || 'Nie umiem przeczytać tej reakcji');
             const rx = redox(r);

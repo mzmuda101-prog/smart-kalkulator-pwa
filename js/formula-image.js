@@ -108,6 +108,190 @@
         return { data: out, width: img.width, height: img.height };
     }
 
+    /**
+     * Jasny napis na ciemnym ekranie, którego whitenBackground nie odwróci: w ciasnej ramce litery zajmują ponad ćwierć
+     * pola i histogram samego wycinka wygląda jak kartka. O tle decyduje otoczenie ramki: pas o szerokości jej wysokości,
+     * cały w obrazie i ciemny. Jasna karta na ciemnej stronie i światło na kartce zwykle wchodzą w ten pas, a gdy mieszczą się
+     * w ramce w całości, odsiewa je kształt: litery to wiele rzadkich plam, karta, kafelki i światło to duże pełne pola.
+     * @param {Img} img @param {Rect} box ramka w pikselach `img`, razem z otoczeniem @returns {boolean}
+     */
+    function lightOnDark(img, box) {
+        const k = box.h, d = img.data, x1 = box.x + box.w, y1 = box.y + box.h;
+        if (box.x < k || box.y < k || x1 + k > img.width || y1 + k > img.height) return false;
+        const inner = new Uint32Array(256), ring = new Uint32Array(256);
+        for (let y = box.y - k; y < y1 + k; y++) for (let x = box.x - k; x < x1 + k; x++) {
+            const i = (y * img.width + x) * 4, l = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+            (x >= box.x && x < x1 && y >= box.y && y < y1 ? inner : ring)[l]++;
+        }
+        const at = (/** @type {Uint32Array} */ h, /** @type {number} */ p) => {
+            const n = h.reduce((a, b) => a + b, 0) * p;
+            let v = 0, sum = 0; while (v < 255 && sum + h[v] < n) sum += h[v++];
+            return v;
+        };
+        const med = at(inner, 0.5), top = at(inner, 0.99);
+        return med < 110 && top - med > med - at(inner, 0.01) && at(inner, 0.75) >= 130 && at(ring, 0.9) < 130
+            && looksLikeText(img, box, (med + top) / 2);
+    }
+
+    /**
+     * Czy jasne miejsca ramki (jasność >= t) to pismo: największa spójna plama ma mniej niż 0,6 światła (litery do 0,57,
+     * karta i plama światła od 0,83), a światło wypełnia mniej niż 0,45 swojego obrysu (litery do 0,39, kafelki od 0,60).
+     * @param {Img} img @param {Rect} box @param {number} t @returns {boolean}
+     */
+    function looksLikeText(img, box, t) {
+        const { w, h } = box, d = img.data, on = new Uint8Array(w * h), cols = new Uint32Array(w), rows = new Uint32Array(h);
+        let light = 0, biggest = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            const i = ((y + box.y) * img.width + x + box.x) * 4;
+            if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] >= t) { on[y * w + x] = 1; cols[x]++; rows[y]++; light++; }
+        }
+        const stack = new Int32Array(light);
+        for (let k = 0; k < on.length; k++) {
+            if (!on[k]) continue;
+            let n = 1, size = 0;
+            stack[0] = k; on[k] = 0;
+            while (n) {
+                const p = stack[--n], x = p % w; size++;
+                if (x > 0 && on[p - 1]) { on[p - 1] = 0; stack[n++] = p - 1; }
+                if (x < w - 1 && on[p + 1]) { on[p + 1] = 0; stack[n++] = p + 1; }
+                if (p >= w && on[p - w]) { on[p - w] = 0; stack[n++] = p - w; }
+                if (p + w < on.length && on[p + w]) { on[p + w] = 0; stack[n++] = p + w; }
+            }
+            biggest = Math.max(biggest, size);
+        }
+        // obrys bez skrajnych 2% światła z każdej strony: pojedyncze jasne kropki go nie rozciągają
+        const span = (/** @type {Uint32Array} */ a) => {
+            let i = 0, j = a.length - 1;
+            for (let sum = a[0]; sum * 50 < light && i < j; sum += a[i]) i++;
+            for (let sum = a[j]; sum * 50 < light && j > i; sum += a[j]) j--;
+            return j - i + 1;
+        };
+        return biggest < 0.6 * light && light < 0.45 * span(cols) * span(rows);
+    }
+
+    /**
+     * Krawędź karty, panelu albo tabeli przy pierwszym lub ostatnim znaku ramki: model czyta ją jako „1”, „|” albo nawias,
+     * a ramka potrafi zgubić znak, który przy niej stoi. Szuka długich prostych linii wyższych niż wzór (żaden znak ani |x| nie wychodzi
+     * ponad ramkę i pod nią); linie w środku wzoru albo gęste i blade to kratka zeszytu. Niczego nie zmienia w obrazie.
+     * Progi z pomiaru 2026-12-25 (sceny z krawędzią i 838 zwykłych zdjęć).
+     * @param {Img} img ramka z otoczeniem @param {Rect} box ramka w pikselach `img`
+     * @returns {Rect|null} null = nie ma krawędzi; inaczej część ramki bez krawędzi (cała ramka, gdy nie ma czego odciąć)
+     */
+    function edgeNear(img, box) {
+        const { data: p, width: w, height: h } = img, H = box.h, bx0 = Math.max(2, box.x), bx1 = Math.min(w - 2, box.x + box.w), by1 = box.y + H, ext = Math.max(4, Math.round(0.15 * H));
+        // bez zapasu obrazu nad i pod ramką |, [ i 1 z ciasnego zrzutu wyglądają jak linia wyższa niż wzór
+        if (!(H >= 8 && bx1 - bx0 >= 8 && box.y >= ext && by1 + ext < h)) return null;
+        const g = new Float32Array(w * h);
+        for (let i = 0; i < g.length; i++) g[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2];
+        const seen = new Float32Array(Math.ceil((by1 - box.y) / 2) * Math.ceil((bx1 - bx0) / 2));
+        let k = 0;
+        for (let y = box.y; y < by1; y += 2) for (let x = bx0; x < bx1; x += 2) seen[k++] = g[y * w + x];
+        seen.sort();
+        const span = seen[Math.floor(k * 0.98)] - seen[Math.floor(k * 0.02)], T = Math.max(10, 0.15 * span), wide = Math.max(6, Math.round(0.06 * H));
+        const dx = (/** @type {number} */ x, /** @type {number} */ y) => x < 2 || x >= w - 2 ? 0 : g[y * w + x + 2] - g[y * w + x - 2];
+        const inked = (/** @type {number} */ x, /** @type {number} */ ya, /** @type {number} */ yb, t = T) => {
+            let n = 0;
+            for (let y = ya; y < yb; y++) if (Math.abs(dx(x, y)) >= t && ++n > 2) return true;
+            return false;
+        };
+
+        /** Proste linie ciągłe od wiersza ya do yb. step: po obu stronach inna jasność (brzeg karty); bez tego kreska albo kratka (pale: blada). */
+        const lines = (/** @type {number} */ ya, /** @type {number} */ yb) => {
+            const ym = (ya + yb) >> 1, n = yb - ya + 1, off = Math.max(5, Math.round(0.1 * H));
+            /** @type {{ x: number, a: number, s: number, v: number, step: boolean }[]} */ const out = [];
+            for (const s of [1, -1]) for (let x0 = 2; x0 < w - 2; x0++) {
+                const v0 = s * dx(x0, ym);
+                if (v0 < T || v0 < s * dx(x0 - 1, ym) || v0 <= s * dx(x0 + 1, ym)) continue;
+                let N = 0, sy = 0, sx = 0, syy = 0, sxy = 0, sxx = 0, sv = 0, miss = 0;
+                for (const dir of [-1, 1]) for (let y = dir < 0 ? ym : ym + 1, x = x0, gap = 0; dir < 0 ? y >= ya : y <= yb; y += dir) {
+                    let b = x, v = s * dx(x, y);
+                    for (const c of [x - 1, x + 1]) if (s * dx(c, y) > v + 0.5) { v = s * dx(c, y); b = c; }
+                    if (v < T) { miss++; if (++gap > Math.max(2, 0.03 * n)) { miss = n; break; } continue; }
+                    gap = 0; x = b; N++; sv += v; sy += y; sx += x; syy += y * y; sxy += x * y; sxx += x * x;
+                }
+                if (miss > 0.1 * n) continue;
+                const a = (N * sxy - sx * sy) / (N * syy - sy * sy), c = (sx - a * sy) / N, bend = Math.sqrt(Math.max(0, (sxx - c * sx - a * sxy) / N));
+                if (Math.abs(a) > 0.2 || bend > 1.2 + 0.003 * n) continue; // skos do ok. 11° i prosta
+                const at = a * (box.y + H / 2) + c;
+                if (out.some((o) => o.s === s && Math.abs(o.x - at) < 3)) continue;
+                const differs = (/** @type {number} */ from, /** @type {number} */ to) => { // w większości wierszy inna jasność po obu stronach
+                    let yes = 0;
+                    for (let y = from; y <= to; y++) { const q = Math.round(a * y + c); if (s * (g[y * w + Math.min(w - 1, q + off)] - g[y * w + Math.max(0, q - off)]) >= 0.6 * Math.max(T, s * dx(q, y))) yes++; }
+                    return 2 * yes > to - from + 1;
+                };
+                const end = Math.round(0.11 * n); // także nad i pod pismem: tam sąsiedni znak nie udaje brzegu karty
+                out.push({ x: at, a, s, v: sv / N, step: differs(ya, yb) && differs(ya, ya + end) && differs(yb - end, yb) });
+            }
+            out.sort((a, b) => a.x - b.x);
+            /** @type {{ x: number, a: number, step: boolean, pale: boolean }[]} */ const res = [];
+            for (let i = 0; i < out.length; i++) {
+                const o = out[i], q = out[i + 1], pair = q && q.s !== o.s && q.x - o.x < Math.max(8, 0.2 * H); // dwa brzegi jednej kreski
+                const step = !pair && o.step, v = pair ? Math.min(o.v, q.v) : o.v;
+                res.push({ x: pair ? (o.x + q.x) / 2 : o.x, a: o.a, step, pale: !step && v < 0.35 * span });
+                if (pair) i++;
+            }
+            return res;
+        };
+        const nearLine = (/** @type {number} */ x, /** @type {{ x: number }[]} */ L) => L.some((l) => Math.abs(l.x - x) < wide);
+        const isGrid = (/** @type {ReturnType<typeof lines>} */ L, /** @type {number} */ m) => {
+            if (L.filter((l) => !l.step).length > 4) return true;
+            let a = w, b = -1;
+            for (let x = bx0; x < bx1; x++) if (!nearLine(x, L) && inked(x, box.y + m, by1 - m)) { a = Math.min(a, x); b = x; }
+            return L.some((l) => l.x > a + 0.1 * (b - a) && l.x < b - 0.1 * (b - a));
+        };
+        const by = Math.max(2, 0.04 * H), inBox = (/** @type {{ x: number }} */ l) => l.x > box.x - by && l.x < box.x + box.w + by; // w ramce albo tuż za nią
+
+        /** Ramka w wierszach ya..yb przycięta do linii po obu stronach pisma, nigdy przez samo pismo. */
+        const inside = (/** @type {ReturnType<typeof lines>} */ L, /** @type {number} */ ya, /** @type {number} */ yb) => {
+            let first = w, last = -1, x0 = box.x, x1 = box.x + box.w;
+            for (let x = bx0; x < bx1; x++) if (!nearLine(x, L) && inked(x, ya, yb)) { first = Math.min(first, x); last = x; }
+            if (last < 0) return box;
+            for (const l of L) {
+                const mid = l.x + l.a * ((ya + yb) / 2 - box.y - H / 2), lean = Math.abs(l.a) * (yb - ya) / 2 + 5; // pochyła linia sięga dalej u góry albo u dołu
+                if (mid < (first + last) / 2) x0 = Math.max(x0, Math.min(first - 1, mid + lean)); else x1 = Math.min(x1, Math.max(last + 1, mid - lean));
+            }
+            return { x: x0, y: ya, w: x1 - x0, h: yb - ya };
+        };
+
+        // 1. linia biegnie przez ramkę ponad wzór i pod niego: brzeg karty odcinamy; cienka kreska może być znakiem (wyznacznik, |x|), więc odcinamy ją tylko, gdy biegnie daleko i sama
+        const L = lines(box.y - ext, by1 + ext);
+        if (L.length && isGrid(L, 0)) return null;
+        const through = L.filter((l) => !l.pale && inBox(l));
+        if (through.length) {
+            const far = box.y >= H && by1 + H < h && through.some((l) => !l.step) ? lines(box.y - H, by1 + H) : [];
+            /** Kreska biegnie o wysokość ramki nad i pod wzór i nic jej nie dotyka (znak stojący na linii kratki, sama kratka). */
+            const alone = (/** @type {{ x: number, a: number }} */ l) => {
+                const rows = Array.from({ length: 3 * H }, (_, k) => { const y = box.y - H + k; return y * w + Math.min(w - 1 - wide, Math.max(wide, Math.round(l.x + l.a * (y - box.y - H / 2)))); });
+                const mid = (/** @type {number[]} */ q) => q.sort((m, o) => m - o)[q.length >> 1], bg = mid(rows.flatMap((i) => [g[i - wide], g[i + wide]]));
+                const ink = rows.map((i) => { let n = 0; for (let x = -wide; x <= wide; x++) n += Math.abs(g[i + x] - bg); return n; }), usual = mid(ink);
+                return ink[ink.length - 3] < 1.4 * usual;
+            };
+            const cut = through.filter((l) => l.step || far.some((o) => !o.step && Math.abs(o.x - l.x) < 3) && alone(l));
+            return cut.length ? inside(cut, box.y, by1) : box;
+        }
+        // 2. karta kończy się za ramką, a między ramką i jej brzegiem stoi pismo: zgubiony znak
+        const lost = (/** @type {number} */ from, /** @type {number} */ to) => {
+            const dir = Math.sign(to - from);
+            let first = 0, last = 0;
+            for (let x = from, n = 1; dir * (to - x) > wide; x += dir, n++) if (inked(x, box.y, by1, Math.max(10, 0.4 * span))) { first = first || n; last = n; }
+            return first > 0 && first < H && Math.abs(to - from) - last < H;
+        };
+        const left = L.filter((l) => l.step && l.x < box.x).pop(), right = L.find((l) => l.step && l.x > bx1);
+        if ((left && lost(box.x - 1, left.x)) || (right && lost(bx1 + 1, right.x))) return box;
+        // 3. ramka objęła całą kartę: jej boki są dużo wyższe niż pismo
+        const m = Math.round(0.15 * H), C = lines(box.y + m, by1 - 1 - m), sides = C.filter((l) => l.step && inBox(l));
+        if (!sides.length || isGrid(C, m)) return null;
+        let y0 = -1, y1 = -1;
+        for (let y = box.y + m; y < by1 - m; y++) {
+            let n = 0;
+            for (let x = bx0; x < bx1 && n < 3; x++) if (Math.abs(dx(x, y)) >= T && !nearLine(x, sides)) n++;
+            if (n > 2) { if (y0 < 0) y0 = y; y1 = y; }
+        }
+        if (y0 < 0 || H <= 1.8 * (y1 - y0 + 1)) return null;
+        const air = Math.round(0.2 * (y1 - y0 + 1));
+        return inside(sides, Math.max(box.y, y0 - air), Math.min(by1, y1 + 1 + air));
+    }
+
     /** Usuwa niebieską kratkę i drobne blade kropki papieru; czysty skan wraca bez zmian (ta sama referencja). @param {Img} img @returns {Img} */
     function cleanPaper(img) {
         if (img.width <= 0 || img.height <= 0) return img;
@@ -214,7 +398,8 @@
     }
 
     /**
-     * Złączony potok wykrywania wzoru w jednym wywołaniu WASM (whitenBackground → cleanPaper → findFormulaAt):
+     * Złączony potok wykrywania wzoru w jednym wywołaniu WASM: whitenBackground → cleanPaper → findFormulaAt, a gdy w ramce jest
+     * tło, a nie samo pismo (jasna karta na ciemnym, brzeg panelu), jeszcze drugie podejście bez tła, którego ścieżka krokowa nie ma;
      * kopiuje bufor RGBA do WASM tylko raz (bez pośrednich buforów w JS). Gdy któryś krok został podmieniony
      * (np. w testach) lub starszy .wasm nie ma eksportu, bezpiecznie schodzi na ścieżkę krokową.
      * @param {Img} img @param {number} px @param {number} py @returns {Rect|null}
@@ -375,7 +560,7 @@
         initWasm: initWasm, isWasmReady: isWasmReady, releaseWasm: releaseWasm,
         blurScore: blurScore, BLUR_MIN: BLUR_MIN, inkBlur: inkBlur,
         weakSuspect: weakSuspect, WEAK_BLUR: WEAK_BLUR, WEAK_HARD: WEAK_HARD, SHARPEN: SHARPEN,
-        inkBox: inkBox, whitenBackground: whitenBackground, cleanPaper: cleanPaper, inkOnWhite: inkOnWhite,
+        inkBox: inkBox, whitenBackground: whitenBackground, lightOnDark: lightOnDark, edgeNear: edgeNear, cleanPaper: cleanPaper, inkOnWhite: inkOnWhite,
         deskew: deskew, trimEdgeBlobs: trimEdgeBlobs, keepCentralLine: keepCentralLine,
         lineCandidates: lineCandidates, toTensor: toTensor, decodeTokens: decodeTokens,
         findFormulaAt: findFormulaAt, edgeCut: edgeCut, findAllFormulas: findAllFormulas,

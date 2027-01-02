@@ -794,6 +794,24 @@ ok('pusty wiersz: podpowiedź przy =', /wiersz/.test(K.incompleteHint('x+y=3; �
         ok('!= → ≠', pNe && pNe.value === 'x≠' && pNe.selStart === 2, pNe);
         const pArr = K.physicalBeforeInput('lim x-', 6, 6, '>');
         ok('-> w granicy → →', pArr && pArr.value === 'lim x→' && pArr.selStart === 6, pArr);
+        // Spacje wokół „/” i „^”: działanie bierze liczbę sprzed spacji, a przy jednostce zostaje zwykły znak
+        for (const [v, ch, want] of [['1 ', '/', '1/(□)'], ['2 + 3 ', '/', '2 + 3/(□)'], ['(1 + 2) ', '/', '(1 + 2)/(□)'], ['x ', '^', 'x^(□)'], ['2 ', '^', '2^(□)'],
+            ['2000 W ', '/', null], ['100 zł ', '/', null], ['(100)/(4) m ', '/', null], ['60 km / 1', '/', null], ['50% ', '/', null], ['lim x→2 ', '/', null], ['5 m ', '^', null], ['2 3 ', '/', null],
+            // potęga wraca do ostatniej liczby (2 / 3 ^ 2 = 2/(3²)), zmienna 2x i funkcja to nie jednostka, ułamek za „:” ma osłonę
+            ['3/(2) ', '^', '3/(2^(□))'], ['2^(3) ', '^', '2^(3^(□))'], ['2^(3^(2)) ', '^', '2^(3^(2^(□)))'], ['9/((1 + 2)) ', '^', '9/((1 + 2)^(□))'], ['3/(2+1) ', '^', '3/((2+1)^(□))'], ['(1/(2)) ', '^', '(1/(2))^(□)'],
+            ['2x + 1 ', '/', '2x + 1/(□)'], ['2x ', '^', '2x^(□)'], ['3a + 1 ', '/', '3a + 1/(□)'], ['50% + 1 ', '/', '50% + 1/(□)'], ['2 sin(30) + 1 ', '/', '2 sin(30) + 1/(□)'], ['60 km / 1 ', '/', null], ['5 m^(2) ', '/', null], ['5 \u2126 ', '/', null],
+            ['6 : 3 ', '/', '6 : ((3)/(□))'], ['6 : -3 ', '/', '6 : -((3)/(□))'], ['6 : (1 + 2) ', '/', '6 : ((1 + 2)/(□))'], ['14:30 ', '/', '14:30/(□)'], ['6 : 2 * 3 ', '/', '6 : 2 * 3/(□)']]) {
+            const r = K.physicalBeforeInput(v, v.length, v.length, ch);
+            ok('spacja przed „' + ch + '”: ' + v, want === null ? r === null : !!r && r.value === want && r.value.slice(r.selStart, r.selEnd) === '□', r);
+        }
+        for (const q of ['2000 Ω', '2000 mΩ', '2000Ω', '2000 m\u2126']) ok(q + ' + / bez ułamka', K.physicalBeforeInput(q, q.length, q.length, '/') === null);
+        ok('(60 / 2 h): w nawiasie człowieka spacje zostają', K.physicalBeforeInput('(60 )', 4, 4, '/') === null);
+        // pisanie znak po znaku samą ścieżką tekstową; bez podmiany znak wchodzi zwyczajnie
+        const typeText = (t) => [...t].reduce((st, c) => K.physicalBeforeInput(st.value, st.selStart, st.selEnd, c) || (c === ')' && st.value[st.selStart] === ')' ? { value: st.value, selStart: st.selStart + 1, selEnd: st.selStart + 1 } : null) || { value: st.value.slice(0, st.selStart) + c + st.value.slice(st.selEnd), selStart: st.selStart + 1, selEnd: st.selStart + 1 }, { value: '', selStart: 0, selEnd: 0 }).value;
+        for (const [t, want] of [['6 / 3 ^ 2 + 1', '6/(3^(2)) + 1'], ['12 / 2 ^ 2 / 3', '12/(2^(2))/(3)'], ['2 ^ 1 / 2 ^ 2', '2^(1)/(2^(2))'], ['6 : 3 / 4 + 1', '6 : ((3)/(4)) + 1'], ['6 : 3 / 2 ^ 2 + 1', '6 : ((3)/(2^(2))) + 1'],
+            ['6 : ((1 + 2)/4) ^ 2', '6 : ((1 + 2)/(4))^(2)'], ['6 : 3 / 4 / 2', '6 : (((3)/(4))/(2))']]) ok('pisane ze spacjami: ' + t, typeText(t) === want, typeText(t));
+        const pSp = K.physicalBeforeInput('1/(□)', 3, 4, ' ');
+        ok('spacja w pustym mianowniku nic nie wpisuje', pSp && pSp.value === '1/(□)' && pSp.selStart === 3 && pSp.selEnd === 4, pSp);
         // Ochrona jednostek, chemii, zdań i polskich słów
         ok('100 km + / nie robi ułamka', K.physicalBeforeInput('100 km', 6, 6, '/') === null);
         ok('100 m + / nie robi ułamka', K.physicalBeforeInput('100 m', 5, 5, '/') === null);
@@ -961,6 +979,13 @@ for (const [typed, want] of [
     ['2 3/4+1/3', 37 / 12],              // liczba mieszana z klawiatury jak z klawisza □ □/□
     ['(2+3)/5', 1],
     ['sqrt(16)+1', 5],
+    ['100/4+20', 45], ['1/2*3', 1.5], ['1/2-3', -2.5], ['12/3/2', 2], ['2^-3*8', 1],
+    ['(2+3)/(4+1)+1', 2], ['1/(2+3)*10', 2], // nawias człowieka kończy mianownik przy następnym znaku
+    ['2/(2+3)^2', 0.08], ['2^(3)^2', 512],   // ale potęga za nim należy jeszcze do nawiasu
+    ['1/2e-3', 500], ['1/2E-3', 500], ['1/2e+3', 0.0005], ['2^3e-1', 2 ** 0.3], ['6/3e-2+1', 201], ['1/1,6e-3', 625], // „−” po 2e należy do liczby
+    ['1/e+1', 1 / Math.E + 1], // a samo e to stała Eulera
+    ['1/sin^2(30)+1', 5], ['1/cos^2(60)+1', 5], ['1/log_2(8)+1', 4 / 3], ['1/log_(1/2)(8)+1', 2 / 3],
+    ['2^(3)4', 32], ['1/2^2+1', 1.25], ['1/3!+1', 7 / 6], ['1/sqrt(4)+1', 1.5], ['8^(1/3)+1', 3], ['1/(1+1/(1+1))+1', 5 / 3],
 ]) {
     const got = typePhysical(typed);
     ok('fizycznie „' + typed + '” → ' + want, near(val(got), want), got + ' = ' + val(got));
@@ -972,9 +997,35 @@ for (const [typed, want] of [
     ['3/4+2/5', '3/(4)+2/(5)'],                     // było 3/(4+2/(5)) = 15/22 zamiast 23/20
     ['x^n+1', 'x^(n+1)'],                           // symbol zostaje w wykładniku (paczka A)
     ['1/x+1', '1/(x+1)'],                           // tak samo w mianowniku
+    ['2^x=8', '2^(x)=8'],                           // relacja w wykładniku nie ma sensu, więc kończy też symbol
+    ['1/(x+1)+2', '1/((x+1))+2'],                   // zamknięty nawias kończy pole także ze zmienną
+    ['max(1/2;3)', 'max(1/(2);3)'],
+    ['2^x!=8', '2^(x)≠8'], ['1/x!=2', '1/(x)≠2'], ['1/2!=3', '1/(2)≠3'], ['2^x<=8', '2^(x)≤8'], // dwuznakowa relacja też kończy pole
+    ['1/3!+1', '1/(3!)+1'],                         // a silnia zostaje silnią
 ]) {
     const got = typePhysical(typed);
     ok('fizycznie „' + typed + '” → ' + want, got === want, got);
+}
+
+// Jedna reguła końca pola dla obu ścieżek (tekst i drzewo): co kończy pole, a co w nim zostaje
+for (const [kind, text, ch, want] of [
+    ['den', '4', '+', true], ['den', '-4,5', '*', true], ['den', 'π', '+', true], ['den', '2^(3)', '/', true], ['den', '(x+1)^(2)', '-', true], ['den', '|2', '+', false],
+    ['den', 'x', '+', false], ['den', '2x', '*', false], ['den', 'sin(x)', '+', false], ['den', 'x^(2)', '+', false], ['den', '2+3', '*', false], ['den', '-', '3', false],
+    ['den', 'exp(2)', '+', true], ['den', 'C(5;2)', '+', true], ['den', 'ln(2)', '+', true], ['den', 'log_2(8)', '+', true], ['den', '∛(8)', '+', true], ['den', 'exp(x)', '+', false],
+    ['den', 'x(2)', '+', false], ['den', '□', '+', false], ['den', '', '+', false], ['den', '2+', '=', false], ['den', 'x', '=', true], ['den', 'x', ' ', true],
+    ['den', '4', '^', false], ['den', '(2+3)', '^', false], ['den', '(2+3)', '4', false], ['exp', '(3)', '4', true], ['exp', '3', '4', false], ['exp', '2', '(', true], ['exp', 'x', '(', false],
+    ['den', '2e', '-', false], ['den', '2e', '+', false], ['den', '2E', '−', false], ['den', '2e', '*', true], ['den', '2e-3', '+', true], ['den', '1,6e-19', '*', true], ['den', 'e', '+', true], ['den', '2e-', '3', false],
+    ['den', 'sin^(2)(30)', '+', true], ['den', 'sin^(2)(x)', '+', false], ['den', 'log_(1/2)(8)', '+', true], ['den', 'log_(1/(2))(8)', '+', true], ['den', 'log_(x)(8)', '+', false],
+    ['exp', '(1)/(3)', '+', true], ['exp', '1/(3)', '+', true], ['exp', '(1)/(x)', '+', false], ['exp', '1,5', '*', true], ['den', '2^(1,5)', '+', true], ['den', '2^1,5', '+', true],
+    ['den', '.', '+', false], ['den', ',', '+', false], ['den', '.5', '+', true], ['den', 'pie', '+', false], ['den', 'pi', '+', true], ['den', 'c(2)', '+', false],
+]) ok('fieldEnds ' + kind + ' „' + text + '” + „' + ch + '” → ' + want, K.fieldEnds(kind, text, ch) === want);
+// Powrót strzałką do pola, za którym coś stoi: działanie dopisuje się w polu, relacja dalej je kończy
+ok('fieldEnds po powrocie strzałką: + zostaje w polu', K.fieldEnds('den', '2', '+', true) === false);
+ok('fieldEnds po powrocie strzałką: = kończy pole', K.fieldEnds('den', '2', '=', true) === true);
+// Reguła działa przy każdym znaku, więc długi zapis nie może zawiesić pola
+for (const text of ['1'.repeat(200) + 'x', '1,'.repeat(100) + 'x', '1e1'.repeat(70) + 'x', '('.repeat(200), 'a'.repeat(200) + '(', '2!'.repeat(100) + 'x', '#^'.repeat(100) + 'x']) {
+    const t0 = performance.now(), got = K.fieldEnds('den', text, '+'), ms = performance.now() - t0;
+    ok('fieldEnds szybkie na „' + text.slice(0, 8) + '…” (' + text.length + ' znaków)', got === false && ms < 50, got + ', ' + ms.toFixed(1) + ' ms');
 }
 
 // ── Tabela ⌫ (2026-12-16): jedna ścieżka kasowania dla klawiszy ekranowych, fizycznych i systemowych (_calcSmartBackspace).

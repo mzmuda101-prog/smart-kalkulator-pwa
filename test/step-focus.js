@@ -108,22 +108,39 @@ t('bramka coś sprawdza', () => assert.ok(tasks > 150 && groups > 200, tasks + '
 // [EN] bramka (zrzut Mateusza 2026-12-02): wiersz-uzasadnienie „X = … = Y” nie stoi pod krokiem, gdy Y użyto już wyżej —
 // ma być szczegółem ↳ pod linią, która Y używa. Wszystkie działy. Wyjątki: sprawdzenie i odpowiedź z natury kończą się znaną wartością,
 // a przepisanie równania ma po prawej tę samą stronę.
-const OK_LATE = /^(Sprawdzenie|Odpowiedź|Zapisuję obie strony)/;
+const OK_LATE = /^(Sprawdzenie|Różniczkuję wynik|Odpowiedź|Zapisuję obie strony)/;
 const norm = (/** @type {string} */ x) => x.replace(/[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫\s]/g, '');
+/** równanie przepisane po skróceniu: jedna strona bez zmian, a pierwszy wiersz skraca tę drugą @param {string[]} pcs @param {string} first @param {any} before */
+const isRewrite = (pcs, first, before) => {
+    const [l, r] = String(before.math).split('\n').pop().split(' = ').map(norm), a = pcs.map(norm), from = norm(first.split(' = ')[0]);
+    return a.length === 2 && ((a[0] === l && from === r) || (a[1] === r && from === l));
+};
+/** @param {any} s krok @param {any} before poprzednie równanie (tylko dla „Skracam …”) */
+function isLate(s, before) {
+    const lines = String(s.math).split('\n').filter((l) => !/^↳/.test(l));
+    for (let i = 1; i < lines.length; i++) {
+        const pcs = lines[i].split(' = ');
+        if (/^= /.test(lines[i]) || pcs.length < 2 || norm(pcs[pcs.length - 1]).length < 6) continue;
+        if (/^Skracam /.test(s.label) && before && isRewrite(pcs, lines[0], before)) continue;
+        if (lines.slice(0, i).some((l) => norm(l).includes(norm(pcs[pcs.length - 1])))) return true;
+    }
+    return false;
+}
 const late = [];
 for (const q of queries) {
     let r; try { r = S.run(q); } catch { continue; }
     if (!r || !r.explain) continue;
     for (const m of r.explain.methods || [r.explain]) for (const s of m.steps) {
         if (OK_LATE.test(s.label)) continue;
-        const lines = String(s.math).split('\n').filter((l) => !/^↳/.test(l));
-        for (let i = 1; i < lines.length; i++) {
-            const pcs = lines[i].split(' = ');
-            if (/^= /.test(lines[i]) || pcs.length < 2 || norm(pcs[pcs.length - 1]).length < 6) continue;
-            if (lines.slice(0, i).some((l) => norm(l).includes(norm(pcs[pcs.length - 1])))) { late.push(q + ' :: ' + s.label); break; }
-        }
+        const before = m.steps.slice(0, m.steps.indexOf(s)).filter((x) => !x.sub && /^(Równanie|Skracam )/.test(x.label)).pop();
+        if (isLate(s, before)) late.push(q + ' :: ' + s.label);
     }
 }
+t('skrócenie w równaniu: łańcuch, potem równanie; odwrotna kolejność jest błędem', () => {
+    const eq = { label: 'Równanie', math: 'x + 30 = A/B' }, chain = 'A/B = C/D = E/(F + 1)', again = 'x + 30 = E/(F + 1)';
+    assert.strictEqual(isLate({ label: 'Skracam (x + 2)', math: chain + '\n' + again }, eq), false);
+    assert.strictEqual(isLate({ label: 'Skracam (x + 2)', math: again + '\n' + chain }, eq), true);
+});
 t('uzasadnienie nie stoi pod krokiem po użyciu wyniku', () => assert.deepStrictEqual(late, []));
 t('zrzut 2026-12-02: √(n⁴ + 10n³ + 21n²) oraz 4n² − 20n³ od razu jako wynik ze szczegółami pod spodem', () => {
     const methods = S.run('lim n→∞ (sqrt(n^2+7n)+sqrt(n^2+3n)-2n)').explain.methods || [];
@@ -186,7 +203,7 @@ t('zrzut 2026-12-02 noc: trzy pierwiastki wszędzie w 3 kolorach bez a, b, c', (
     const st = S.run('lim n→∞ (sqrt(4n^4+5n^3)-2sqrt(4n^4+3n^3)+sqrt(4n^4+n^3))').explain.steps;
     assert.ok(!st.some((s) => /\ba\s*[+−]\s*b\b|\bb\s*[+−]\s*c\b/.test(s.math)), 'brak liter a+b / b+c');
     assert.ok(st[1].math.includes('⦃√(4n⁴ + 5n³)⦄') && st[1].math.includes('⦅√(4n⁴ + 3n³)⦆') && st[1].math.includes('⦇√(4n⁴ + n³)⦈'), st[1].math);
-    assert.ok(st[1].formula && st[1].formula.here && st[1].formula.here.includes('a − 2b + c = (a − b) − (b − c)'), 'krok 2 ma schemat i a, b, c w dymku');
+    assert.ok(st[1].formula && st[1].formula.here && /^a = ⦃.+⦄, b = ⦅.+⦆\na = ⦅.+⦆, b = ⦇.+⦈$/.test(st[1].formula.here), 'krok 2: a i b obu różnic w dymku, bez litery c, której wzór (a − b)(a + b) nie ma');
     assert.ok(st[2].formula && st[2].formula.here && st[3].formula && st[3].formula.here && st[4].formula && st[4].formula.here, 'kroki 3–5 mają „W tym zadaniu” w dymku');
     const conj = S.run('lim n→∞ (sqrt(2n+5)-sqrt(2n+1))').explain.steps.find((s) => s.label === 'Mnożymy przez sprzężenie');
     assert.ok(conj && conj.formula && conj.formula.here === 'a = √(2n + 5), b = √(2n + 1)', conj && conj.formula);

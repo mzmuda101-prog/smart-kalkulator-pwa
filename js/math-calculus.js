@@ -277,10 +277,10 @@
     }
     function showFactor(f) {
         var a = f.b, e = f.e;
-        if (eq(e, ONE)) return a.k === 'num' ? '√' + fmt(a.v).replace('^', '') : showAtom(a);
+        if (eq(e, ONE)) return a.k === 'num' ? '√' + (isInt(a.v) ? fmt(a.v).replace('^', '') : '(' + fmt(a.v) + ')') : showAtom(a); // [EN] √(5/3), nie √5/3
         if (eq(e, R(1, 2)) || eq(e, R(1, 3)) || eq(e, R(1, 4))) {
             var body = showAtom(a), mark = eq(e, R(1, 2)) ? '√' : (eq(e, R(1, 3)) ? '∛' : '∜');
-            return mark + (a.k === 'var' || a.k === 'num' || a.k === 'sum' || a.k === 'const' ? body : '(' + body + ')');
+            return mark + (a.k === 'var' || (a.k === 'num' && isInt(a.v)) || a.k === 'sum' || a.k === 'const' ? body : '(' + body + ')');
         }
         if (a.k === 'fn' && a.f !== 'lnabs' && a.f !== 'abs' && isInt(e) && e.n > 0n) {
             var fnShow = a.f === 'logb' ? 'log' + (isInt(a.base) ? K.sub_(a.base.n.toString()) : '_(' + fmt(a.base) + ')') : FNS.show(a.f);
@@ -455,12 +455,23 @@
 
     // ── Pochodne ─────────────────────────────────────────────
     // [EN] formula = id wzoru ze słownika (js/step-formulas.js); fragment ⟦…⟧ w math jest wyróżniony kolorem i do stuknięcia
-    function line(log, label, math, formula, here) { // [EN] here: liczby z zadania przy literach wzoru (dymek)
-        if (log) log.push(formula ? { label: label, math: math, formula: here ? { id: formula, here: here } : { id: formula } } : { label: label, math: math });
+    // [EN] here: liczby z zadania przy literach wzoru (dymek); x: pola kroku natywnego — akcja i par (rejestr opisów w js/step-why.js),
+    //      przed / po / rel („Pokaż przejście”), how („Pokaż, jak”), klucz (etap planu, gdy inny niż akcja)
+    function line(log, label, math, formula, here, x) {
+        if (log) log.push(Object.assign({ label: label, math: math }, formula ? { formula: typeof formula === 'string' ? Object.assign({ id: formula }, here ? { here: here } : {}) : formula } : {}, x));
     }
+    // [EN] wzór dymku z literami tego kroku: litery = { litera wzoru: litera w kroku } (js/step-formulas.js, inLetters)
+    function ruleIn(id, litery, here) { return Object.assign({ id: id, litery: litery }, here ? { here: here } : {}); }
+    function quiet(f) { f.fromRule = true; return f; } // [EN] krok bez niebieskiego fragmentu: dymek otwiera ikona, jak przy regułach z tabeli
+    var _task = []; // [EN] litery z treści zadania: żadna nie nazywa już u, v, t (pochodna sin(u·x) po x)
+    function isFree(l, v) { return l !== v && _taken.indexOf(l) < 0 && _task.indexOf(l) < 0; }
+    // [EN] kroki wewnątrz większego rachunku (pochodna środka, u′, mniejsza całka): w planie należą do jednego etapu „@”
+    function nested(steps) { steps.forEach(function (st) { st.klucz = '@'; }); return steps; }
+    function hueA(t) { return '⦃' + t + '⦄'; }
     function grpT(x) { return x.length > 1 ? '(' + show(x) + ')' : show(x); } // [EN] suma w nawiasie przy mnożeniu
     function grpN(x) { var t = grpT(x); return t[0] === '−' ? '(' + t + ')' : t; } // [EN] 3 · (−2/x³), nie 3 · −2/x³
     function sameText(a, b) { return a.replace(/\s/g, '').split('').sort().join('') === b.replace(/\s/g, '').split('').sort().join(''); }
+    function hasLetter(fs) { return /(?<![a-z])(?!e(?![a-z]))[a-z](?![a-z])/.test(show([term(ONE, fs)])); } // [EN] stała z literą (a, ln(a)), a nie π, e, √2
     function isSimplePower(t, v) {
         var vars = t.fs.filter(function (f) { return atomHas(f.b, v); });
         return !vars.length || (vars.length === 1 && vars[0].b.k === 'var');
@@ -479,17 +490,19 @@
                 var mid1 = inner1 ? ' = ' + fmt(t.c) + ' · (' + show([bare1]) + ')′ = ' + fmt(t.c) + ' · ' + grpN(inner1) : '';
                 rows.push(hasVar([t], v) ? '⟦(' + show([t]) + ')′⟧' + mid1 + ' = ' + show(r) : '(' + show([t]) + ')′ = ' + show(r)); // [EN] stała to nie potęga
             });
-            line(log, 'Liczę pochodną każdego wyrazu', rows.join('\n'), 'pochodna-potegi');
+            line(log, 'Liczę pochodną każdego wyrazu', rows.join('\n'), 'pochodna-potegi', null, { akcja: 'd-wyrazy', par: { stała: list.some(function (t) { return !hasVar([t], v); }) } });
             return res;
         }
-        line(log, 'Rozbijam na sumę pochodnych', list.map(function (t) { return '(' + show([t]) + ')′'; }).join(' + '));
-        return list.reduce(function (acc, t) { return cAdd(acc, dTerm(t, v, log)); }, []);
+        line(log, 'Rozbijam na sumę pochodnych', list.map(function (t) { return '(' + show([t]) + ')′'; }).join(' + '), null, null, { akcja: 'd-suma', przed: '(' + show(e) + ')′', rel: '=' });
+        return list.reduce(function (acc, t, i) {
+            var mine = log ? [] : null, d = dTerm(t, v, mine);
+            if (mine) nested(mine).forEach(function (st) { st.cz = i; log.push(st); }); // [EN] cz: numer składnika (sprawdzenie całki grupuje po nim wiersze)
+            return cAdd(acc, d);
+        }, []);
     }
     function pickPair(v) {
         var pairs = v === 'u' || v === 'v' ? [['f', 'g'], ['p', 'q'], ['r', 's'], ['w', 'z']] : [['u', 'v'], ['p', 'q'], ['r', 's'], ['w', 'z'], ['f', 'g']];
-        return pairs.find(function (pr) {
-            return pr[0] !== v && pr[1] !== v && _taken.indexOf(pr[0]) < 0 && _taken.indexOf(pr[1]) < 0;
-        }) || ['p', 'q'];
+        return pairs.concat([['k', 'l'], ['m', 'n']]).find(function (pr) { return isFree(pr[0], v) && isFree(pr[1], v); }) || ['U', 'V']; // [EN] treść zadania ma tylko małe litery, więc wielkie są zawsze wolne
     }
     function dTerm(t, v, log) {
         var fixed = [], moving = [];
@@ -500,44 +513,59 @@
         var one = eq(t.c, ONE) && !fixed.length;
         if (moving.length === 1) {
             if (!one) { // [EN] także a · t²: stała zostaje, liczymy pochodną samej potęgi
-                line(log, 'Stała zostaje przed pochodną', '(' + show([t]) + ')′ = ' + paren(constant) + ' · (' + show([term(ONE, [moving[0]])]) + ')′');
+                line(log, 'Stała zostaje przed pochodną', '(' + show([t]) + ')′ = ' + paren(constant) + ' · (' + show([term(ONE, [moving[0]])]) + ')′', null, null, { akcja: 'd-stała', par: { v: v, litera: hasLetter(fixed) } });
             }
             var d1 = dFactor(moving[0], v, log), r1 = cMul(constant, d1);
-            if (!one && show(d1) !== '1') line(log, 'Mnożę przez stałą', paren(constant) + ' · ' + grpN(d1) + ' = ' + show(r1));
+            if (!one && show(d1) !== '1') timesConst(log, constant, '(' + show([term(ONE, [moving[0]])]) + ')′', grpN(d1), r1);
             return r1;
         }
         var ups = moving.filter(function (f) { return f.e.n > 0n; });
         var downs = moving.filter(function (f) { return f.e.n < 0n; });
         var res;
+        var away = function () { if (!one) line(log, 'Stała zostaje przed pochodną', '(' + show([t]) + ')′ = ' + paren(constant) + ' · (' + show([term(ONE, moving)]) + ')′', null, null, { akcja: 'd-stała', par: { v: v, litera: hasLetter(fixed) } }); };
         if (ups.length && downs.length) {
             var top = [term(ONE, ups)];
             var bottom = [term(ONE, downs.map(function (f) { return { b: f.b, e: neg(f.e) }; }))];
-            line(log, 'Rozpoznaję iloraz', U + ' = ' + showInner(top) + ',  ' + V + ' = ' + showInner(bottom));
+            away();
+            line(log, 'Rozpoznaję iloraz', U + ' = ' + showInner(top) + ',  ' + V + ' = ' + showInner(bottom), quiet(ruleIn('pochodna-ilorazu', { u: U, v: V })), null, { akcja: 'd-iloraz', par: { u: U, v: V } });
             var was = _taken; _taken = _taken.concat([U, V]); // [EN] S122: złożona w środku nie bierze liter u, v
             try { var dt = dPart(top, v, log, U), db = dPart(bottom, v, log, V); } finally { _taken = was; }
             res = cMul(expandExpr(cSub(cMul(dt, bottom), cMul(top, db))), cPow(bottom, R(-2)));
-            // [EN] wstawienie do wzoru w jego kolejności, potem uproszczenie
-            // [EN] licznik wymnożony, ale jeszcze nie zredukowany: (2x² − 2x − x² − 1), potem wynik
-            var left = expandExpr(cMul(dt, bottom)), right = sortedTerms(expandExpr(cMul(top, db)));
-            var opened = '(' + show(left) + right.map(function (t) { return (t.c.n < 0n ? ' + ' : ' − ') + showTerm(t); }).join('') + ')/' + grpT(bottom) + '²';
-            var done = show(res);
-            line(log, 'Wstawiam do wzoru', U + '′ = ' + show(dt) + ',  ' + V + '′ = ' + show(db) + '\n(' + U + '′ · ' + V + ' − ' + U + ' · ' + V + '′)/' + V + '² = ⟦(' + grpT(dt) + ' · ' + grpT(bottom) + ' − ' + grpT(top) + ' · ' + grpT(db) + ')/' + grpT(bottom) + '²⟧'
-                + (opened !== done ? ' = ' + opened : '') + ' = ' + done, 'pochodna-ilorazu', U + ' = ' + showInner(top) + ', ' + V + ' = ' + showInner(bottom));
-            if (!one) line(log, 'Mnożę przez stałą', paren(constant) + ' · ' + grpT(res) + ' = ' + show(cMul(constant, res)));
+            // [EN] na wierzchu wstawienie do wzoru i wynik; rachunek licznika (wymnożenie, redukcja, skrócenie) pod „Pokaż, jak”
+            var left = expandExpr(cMul(dt, bottom)), right = sortedTerms(expandExpr(cMul(top, db))), bs = show(bottom), done = show(res);
+            // [EN] (x · sin(x))², (e^(2x))²: bez nawiasu kwadrat dotyczyłby tylko ostatniego czynnika albo wykładnika
+            var oneSum = bs !== showInner(bottom); // [EN] sama suma ma już swój nawias
+            var sq = (!oneSum && (bottom.length > 1 || bottom[0].fs.length > 1 || /[\^·/²³⁴-⁹⁰√]/.test(bs)) ? '(' + bs + ')' : bs) + '²';
+            var n0 = grpT(dt) + ' · ' + grpT(bottom) + ' − ' + grpT(top) + ' · ' + grpN(db);
+            var n1 = show(left) + right.map(function (t) { return (t.c.n < 0n ? ' + ' : ' − ') + showTerm(t); }).join(''), n2 = show(expandExpr(cSub(left, right)));
+            var bare = function (x) { return x.replace(/[()\s]/g, ''); }, parts = U + '′ = ' + show(dt) + ',  ' + V + '′ = ' + show(db), how = [];
+            if (n1 !== n0) line(how, 'Wymnażam licznik', n0 + ' = ' + n1, 'opuszczanie-nawiasow', null, { akcja: 'd-licznik', par: right.length > 1 ? { przed: '−' + grpT(right), po: show(cNeg(right)) } : {} });
+            if (!sameText(n1, n2)) line(how, 'Redukuję wyrazy podobne', n1 + ' = ' + n2, null, null, { akcja: 'd-redukuję' });
+            if (!sameText(bare('(' + n2 + ')/' + sq), bare(done))) line(how, 'Zapisuję ułamek prościej', '(' + n2 + ')/' + sq + ' = ' + done, 'skracanie-ulamka', null, { akcja: 'd-ułamek' });
+            line(log, 'Wstawiam do wzoru', (how.length ? '' : parts + '\n') + '(' + U + '′ · ' + V + ' − ' + U + ' · ' + V + '′)/' + V + '² = ⟦(' + n0 + ')/' + sq + '⟧ = ' + done,
+                ruleIn('pochodna-ilorazu', { u: U, v: V }, U + ' = ' + showInner(top) + ', ' + V + ' = ' + showInner(bottom)), null,
+                Object.assign({ akcja: 'd-iloraz-wzór', par: { u: U, v: V }, przed: '(' + show([term(ONE, moving)]) + ')′', rel: '=' }, how.length ? { how: how } : {}));
+            if (!one) timesConst(log, constant, '(' + show([term(ONE, moving)]) + ')′', grpN(res), cMul(constant, res));
             return cMul(constant, res);
         } else {
             var head = [term(ONE, [moving[0]])], tail = [term(ONE, moving.slice(1))];
-            line(log, 'Rozpoznaję iloczyn', U + ' = ' + showInner(head) + ',  ' + V + ' = ' + showInner(tail));
+            away();
+            line(log, 'Rozpoznaję iloczyn', U + ' = ' + showInner(head) + ',  ' + V + ' = ' + showInner(tail), quiet(ruleIn('pochodna-iloczynu', { u: U, v: V })), null, { akcja: 'd-iloczyn', par: { u: U, v: V } });
             var was2 = _taken; _taken = _taken.concat([U, V]);
             try { var df = dPart(head, v, log, U), dg = dPart(tail, v, log, V); } finally { _taken = was2; }
             res = cAdd(cMul(df, tail), cMul(head, dg));
             var put = grpT(df) + ' · ' + grpN(tail) + ' + ' + grpT(head) + ' · ' + grpN(dg); // [EN] kolejność jak we wzorze; x · (−sin(x)), nie x · −sin(x)
             var out1 = cMul(constant, res);
             // [EN] stała przed iloczynem mnożona osobnym krokiem: −2 · (x · eˣ)′, nie „1 · eˣ + x · eˣ = −2x · eˣ − 2eˣ”
-            line(log, 'Wstawiam do wzoru', U + '′ = ' + show(df) + ',  ' + V + '′ = ' + show(dg) + '\n' + U + '′ · ' + V + ' + ' + U + ' · ' + V + '′ = ⟦' + put + '⟧' + (sameText(show(res), put) ? '' : ' = ' + show(res)), 'pochodna-iloczynu', U + ' = ' + showInner(head) + ', ' + V + ' = ' + showInner(tail));
-            if (!one) line(log, 'Mnożę przez stałą', paren(constant) + ' · ' + grpT(res) + ' = ' + show(out1));
+            line(log, 'Wstawiam do wzoru', U + '′ = ' + show(df) + ',  ' + V + '′ = ' + show(dg) + '\n' + U + '′ · ' + V + ' + ' + U + ' · ' + V + '′ = ⟦' + put + '⟧' + (sameText(show(res), put) ? '' : ' = ' + show(res)), ruleIn('pochodna-iloczynu', { u: U, v: V }, U + ' = ' + showInner(head) + ', ' + V + ' = ' + showInner(tail)), null,
+                { akcja: 'd-iloczyn-wzór', par: { u: U, v: V }, przed: '(' + show([term(ONE, moving)]) + ')′', rel: '=' });
+            if (!one) timesConst(log, constant, '(' + show([term(ONE, moving)]) + ')′', grpN(res), out1);
             return out1;
         }
+    }
+    function timesConst(log, constant, was, now, out) { // [EN] 3 · (x²)′ → 3 · 2x = 6x
+        line(log, 'Mnożę przez stałą', paren(constant) + ' · ' + now + ' = ' + show(out), null, null,
+            { akcja: 'd-razy-stała', przed: paren(constant) + ' · ' + hueA(was), po: paren(constant) + ' · ' + hueA(now) + ' = ' + show(out), rel: '=' });
     }
     var _taken = []; // [EN] litery części iloczynu/ilorazu w toku (S122)
     function dPart(e, v, log, name) { // [EN] krok części iloczynu/ilorazu zaczyna się od u′ = …, v′ = … (widać, którą liczymy)
@@ -559,45 +587,52 @@
                 }
             }
         }
-        if (log) mine.forEach(function (x) { log.push(x); });
+        if (log) nested(mine).forEach(function (x) { log.push(x); });
         return r;
     }
     function chain(outer, u, v, log, name, inU) {
         var plain = u.length === 1 && u[0].fs.length === 1 && u[0].fs[0].b.k === 'var' && eq(u[0].c, ONE) && eq(u[0].fs[0].e, ONE);
-        if (plain) { line(log, 'Korzystam z tablicy pochodnych', '⟦(' + name + ')′⟧ = ' + show(outer), 'tablica-pochodnych'); return outer; }
+        if (plain) { line(log, 'Korzystam z tablicy pochodnych', '⟦(' + name + ')′⟧ = ' + show(outer), 'tablica-pochodnych', null, { akcja: 'd-tablica', par: { v: v } }); return outer; }
         // [EN] funkcja zewnętrzna nazwana: u = 3x + 1, (u⁵)′ = 5u⁴ (S30)
-        var U = inU ? inU(['u', 't', 'w', 'z'].filter(function (l) { return l !== v && _taken.indexOf(l) < 0; })[0]) : null;
+        var U = inU ? inU(['u', 't', 'w', 'z', 's', 'r', 'y', 'p', 'q', 'm', 'n', 'k'].filter(function (l) { return isFree(l, v); })[0] || 'T') : null;
         // [EN] wstawienie u do wzoru, gdy u jest w potędze: 1/(u² + 1) z u = x/2 → 1/((x/2)² + 1) = 1/(x²/4 + 1) = 4/(x² + 4) (S120)
         var putU = '';
         if (U && new RegExp(U[2] + '[²³⁴]').test(U[1])) {
             var inner = showInner(u), withU = U[1].replace(new RegExp(U[2] + '(?![a-z])', 'g'), '(' + inner + ')');
-            var fr = /^([a-z])\/(\d+|√\d+)$/.exec(inner), mid = '';
+            var fr = /^([a-z])\/(\d+|√\d+|√\(\d+\/\d+\))$/.exec(inner), mid = '';
             if (fr) { var c2 = /^√/.test(fr[2]) ? fr[2].slice(1) : String(Number(fr[2]) * Number(fr[2])); mid = U[1].replace(new RegExp(U[2] + '²', 'g'), fr[1] + '²/' + c2); }
             if (withU !== show(outer)) putU = U[1] + ' = ' + withU + (mid && mid !== show(outer) ? ' = ' + mid : '') + ' = ' + show(outer) + '\n';
         }
+        // [EN] dymek mówi literami z kroku: (f(t))′ = f′(t) · t′, a pod nim f(t) = sin(t), t = 3x
+        var F = ['f', 'g', 'h', 'k', 'p', 'q', 'm', 'n', 'F'].filter(function (l) { return isFree(l, v) && !(U && l === U[2]); })[0];
+        var rule = function () { return U ? ruleIn('pochodna-zlozona', { f: F, t: U[2] }, F + '(' + U[2] + ') = ' + U[0] + ', ' + U[2] + ' = ' + showInner(u)) : { id: 'pochodna-zlozona' }; };
         line(log, 'Liczę pochodną złożoną', (U ? U[2] + ' = ' + showInner(u) + ',  (' + U[0] + ')′ = ' + U[1] + '\n' + putU : '')
-            + '(' + name + ')′ = ⟦' + show(outer) + ' · (' + showInner(u) + ')′⟧', 'pochodna-zlozona', U ? U[2] + ' = ' + showInner(u) : null);
+            + '(' + name + ')′ = ⟦' + show(outer) + ' · (' + showInner(u) + ')′⟧', rule(), null,
+            { akcja: 'd-złożona', par: { u: U ? U[2] : '', środek: showInner(u), v: v } });
         if (log && U) log[log.length - 1].outer = U[0];
         var mine = [], d = dExpr(u, v, mine);
         if (mine.length === 1 && mine[0].label === 'Liczę pochodną każdego wyrazu') { // [EN] (3x + 1)′ = 3 + 0 = 3 jako ostatni wiersz
             var vals = mine[0].math.split('\n').map(function (x) { var p = x.split(' = '); return p[p.length - 1]; });
             mine[0].math += '\n(' + showInner(u) + ')′ = ' + vals.map(function (x, i) { return !i ? x : x[0] === '−' ? ' − ' + x.slice(1) : ' + ' + x; }).join('') + ' = ' + show(d);
         }
-        if (log) mine.forEach(function (x) { log.push(x); });
-        return timesInner(outer, d, log);
+        if (log) nested(mine).forEach(function (x) { log.push(x); });
+        return timesInner(outer, d, log, showInner(u), quiet(rule()));
     }
-    function timesInner(outer, inner, log) { // [EN] 5(3x + 1)⁴ · 3 = 15(3x + 1)⁴ — bez skoku do wyniku
+    function timesInner(outer, inner, log, u, rule) { // [EN] 5(3x + 1)⁴ · 3 = 15(3x + 1)⁴ — bez skoku do wyniku
         var out = cMul(outer, inner);
         var put = show(outer) + ' · ' + grpN(inner); // [EN] sama zmiana kolejności — bez „= …”
         // [EN] S39: dosłowne porównanie — samo przestawienie czynników też dostaje „=”, żeby wynik nie zmieniał kolejności po cichu
-        if (show(inner) !== '1') line(log, 'Mnożę przez pochodną środka', put + (put.replace(/\s/g, '') === show(out).replace(/\s/g, '') ? '' : ' = ' + show(out)));
+        var tail = put.replace(/\s/g, '') === show(out).replace(/\s/g, '') ? '' : ' = ' + show(out);
+        if (show(inner) !== '1') line(log, 'Mnożę przez pochodną środka', put + tail, rule, null,
+            { akcja: 'd-środek', par: { bez: show(outer), środek: u, d: show(inner) }, przed: show(outer) + ' · ' + hueA('(' + u + ')′'), po: show(outer) + ' · ' + hueA(grpN(inner)) + tail, rel: '=' });
         return out;
     }
     function dFactor(f, v, log) {
         var a = f.b, e = f.e, res;
         if (a.k === 'var') {
             res = cMul(num(e), cPow(variable(a.v), sub(e, ONE)));
-            if (isInt(e) && e.n > 0n) line(log, 'Liczę pochodną potęgi', '⟦(' + showFactor(f) + ')′⟧ = ' + show(res), 'pochodna-potegi');
+            var parP = { v: a.v, n: fmt(e), m: fmt(sub(e, ONE)) };
+            if (isInt(e) && e.n > 0n) line(log, 'Liczę pochodną potęgi', '⟦(' + showFactor(f) + ')′⟧ = ' + show(res), 'pochodna-potegi', null, { akcja: 'd-potęga', par: parP });
             else { // [EN] wykładnik ułamkowy lub ujemny: najpierw zapis jako potęga, potem wzór
                 var signed = function (x) { return (x.n < 0n ? '−' : '') + fmt(x.n < 0n ? neg(x) : x); };
                 var pw = function (x) { return a.v + '^(' + signed(x) + ')'; };
@@ -605,7 +640,7 @@
                 // [EN] 2/3 · x^(2/3 − 1) = 2/3 · x^(−1/3) = 2/3 · 1/x^(1/3): wykładnik policzony, potem ułamek (S34)
                 var e1 = sub(e, ONE), back = e1.n < 0n ? ' = ' + signed(e) + ' · 1/' + (isInt(e1) ? show(cPow(variable(a.v), neg(e1))) : pw(neg(e1))) : '';
                 line(log, 'Liczę pochodną potęgi', (asWritten !== pw(e) ? asWritten + ' = ' + pw(e) + '\n' : '') + '⟦(' + pw(e) + ')′⟧ = '
-                    + signed(e) + ' · ' + a.v + '^(' + signed(e) + ' − 1) = ' + signed(e) + ' · ' + pw(e1) + back + ' = ' + show(res), 'pochodna-potegi');
+                    + signed(e) + ' · ' + a.v + '^(' + signed(e) + ' − 1) = ' + signed(e) + ' · ' + pw(e1) + back + ' = ' + show(res), 'pochodna-potegi', null, { akcja: 'd-potęga', par: parP });
             }
             return res;
         }
@@ -621,12 +656,12 @@
             if (hasVar(a.b, v) && !hasVar(a.x, v)) { // [EN] x^a, x^π: wykładnik stały → wzór na potęgę a·x^(a − 1), nie przez e (D2)
                 var outerP = cMul(a.x, cExp(a.b, cSub(a.x, num(ONE))));
                 var isV = a.b.length === 1 && a.b[0].fs.length === 1 && a.b[0].fs[0].b.k === 'var' && eq(a.b[0].c, ONE) && eq(a.b[0].fs[0].e, ONE);
-                if (isV) { line(log, 'Liczę pochodną potęgi', '⟦(' + show(atomExpr(a)) + ')′⟧ = ' + show(outerP), 'pochodna-potegi'); return outerP; }
+                if (isV) { line(log, 'Liczę pochodną potęgi', '⟦(' + show(atomExpr(a)) + ')′⟧ = ' + show(outerP), 'pochodna-potegi', null, { akcja: 'd-potęga', par: { v: v } }); return outerP; }
                 return chain(outerP, a.b, v, log, show(atomExpr(a)), null);
             }
             if (hasVar(a.b, v)) { // [EN] x^x: podstawa i wykładnik zmienne → u^w = e^(w · ln u), dalej pochodna złożona
                 var selfW = atomExpr(a), lnW = cMul(a.x, cFn('ln', a.b));
-                line(log, 'Zapisuję potęgę przez e', show(selfW) + ' = e^(' + show(lnW) + ')', 'potega-przez-e');
+                line(log, 'Zapisuję potęgę przez e', show(selfW) + ' = e^(' + show(lnW) + ')', 'potega-przez-e', null, { akcja: 'd-przez-e', par: { v: v } });
                 return chain(selfW, lnW, v, log, 'e^(' + show(lnW) + ')', null);
             }
             var self = atomExpr(a);
@@ -686,23 +721,28 @@
         if (depth > MAX_DEPTH) throw new NotSupported();
         if (!hasVar(e, v)) {
             var flat = cMul(e, variable(v));
-            line(log, 'Całkuję stałą', integralText(e, v) + ' = ' + show(flat));
+            line(log, 'Całkuję stałą', integralText(e, v) + ' = ' + show(flat), null, null, { akcja: 'c-stała-sama', par: { v: v } });
             return flat;
         }
         if (e.length > 1) {
             var list = sortedTerms(e);
-            line(log, 'Całka sumy to suma całek', list.map(function (t) { return integralText([t], v); }).join('\n+ '));
-            return list.reduce(function (acc, t) { return cAdd(acc, integ([t], v, depth, log)); }, []);
+            line(log, 'Całka sumy to suma całek', list.map(function (t) { return integralText([t], v); }).join('\n+ '), null, null, { akcja: 'c-suma', przed: integralText(e, v), rel: '=' });
+            return list.reduce(function (acc, t) {
+                var mine = log ? [] : null, part = integ([t], v, depth, mine);
+                if (mine) nested(mine).forEach(function (st) { log.push(st); });
+                return cAdd(acc, part);
+            }, []);
         }
         var t = e[0], fixed = [], moving = [];
         t.fs.forEach(function (f) { (atomHas(f.b, v) ? moving : fixed).push(f); });
         var rest = [term(ONE, moving)];
         if (eq(t.c, ONE) && !fixed.length) return integCore(rest, v, depth, log);
         var constant = [term(t.c, fixed)];
-        line(log, 'Stałą wyłączam przed całkę', integralText(e, v) + ' = ' + paren(constant) + ' · ' + integralText(rest, v));
+        line(log, 'Stałą wyłączam przed całkę', integralText(e, v) + ' = ' + paren(constant) + ' · ' + integralText(rest, v), null, null, { akcja: 'c-stała-przed', par: { v: v, litera: hasLetter(fixed) } });
         var inner = integCore(rest, v, depth, log), outC = cMul(constant, inner);
         // [EN] wyłączona stała wraca na końcu — inaczej 2 · ∫ … „znika” między krokami
-        line(log, 'Mnożę przez wyłączoną stałą', paren(constant) + ' · ' + grpN(inner) + ' = ' + show(outC));
+        line(log, 'Mnożę przez wyłączoną stałą', paren(constant) + ' · ' + grpN(inner) + ' = ' + show(outC), null, null,
+            { akcja: 'c-razy-stała', par: { litera: hasLetter(fixed) }, przed: paren(constant) + ' · ' + hueA(integralText(rest, v)), po: paren(constant) + ' · ' + hueA(grpN(inner)) + ' = ' + show(outC), rel: '=' });
         return outC;
     }
     function attempt(log, fn) { // [EN] nieudana próba nie zostawia kroków
@@ -779,16 +819,18 @@
         if (IDENT[fid]) {
             var id = IDENT[fid].replace(/#/g, v), eqAt = id.indexOf(' = ');
             // [EN] kolor na tym, co wstawiamy (prawa strona tożsamości)
-            line(log, label, id.slice(0, eqAt + 3) + '⟦' + id.slice(eqAt + 3) + '⟧', fid);
+            line(log, label, id.slice(0, eqAt + 3) + '⟦' + id.slice(eqAt + 3) + '⟧', fid, null, { akcja: 'c-tożsamość', par: { f: a.f, v: v } });
             // [EN] potem każda część osobno (raport E, C5): skąd /4 przy sin(2x)
             // [EN] rozbicie ułamka i ∫ cos(2x) dx = sin(2x)/2 widoczne (S47): skąd /4 i skąd minus
             var COS2 = '∫ cos(2#) d# = sin(2#)/2\n∫ cos(2#)/2 d# = 1/2 · sin(2#)/2 = sin(2#)/4';
             var PARTS = { 'sin-kwadrat': '∫ (1 − cos(2#))/2 d# = ∫ 1/2 d# − ∫ cos(2#)/2 d#\n∫ 1/2 d# = #/2\n' + COS2,
                 'cos-kwadrat': '∫ (1 + cos(2#))/2 d# = ∫ 1/2 d# + ∫ cos(2#)/2 d#\n∫ 1/2 d# = #/2\n' + COS2,
                 'tg-kwadrat': '∫ 1/cos²(#) d# = tg(#)\n∫ 1 d# = #' };
-            line(log, 'Całkuję każdą część', PARTS[fid].replace(/#/g, v) + '\n' + integralText(e, v) + ' = ' + show(res));
-        } else if (fid === 'calka-potegi' && !(isInt(f.e) && f.e.n > 0n)) { // [EN] √x = x^(1/2), 1/x² = x^(−2): najpierw potęga, potem wzór
-            var signed = function (r) { return (r.n < 0n ? '−' : '') + fmt(r.n < 0n ? neg(r) : r); };
+            line(log, 'Całkuję każdą część', PARTS[fid].replace(/#/g, v) + '\n' + integralText(e, v) + ' = ' + show(res), null, null, { akcja: 'c-każda-część', par: { kąt: fid !== 'tg-kwadrat', v: v } });
+        }
+        var signed = function (r) { return (r.n < 0n ? '−' : '') + fmt(r.n < 0n ? neg(r) : r); };
+        var parT = fid === 'calka-potegi' ? { akcja: 'c-potęga', par: { v: v, n: fmt(f.e), m: fmt(add(f.e, ONE)) } } : { akcja: 'c-tablica', par: { v: v, ln: a.k === 'var', goły: v === _var } };
+        if (IDENT[fid]) { /* [EN] kroki już wyżej */ } else if (fid === 'calka-potegi' && !(isInt(f.e) && f.e.n > 0n)) { // [EN] √x = x^(1/2), 1/x² = x^(−2): najpierw potęga, potem wzór
             var pw = function (r) { return v + '^(' + signed(r) + ')'; }, n1t = signed(add(f.e, ONE));
             var asWritten = show(e);
             // [EN] x^(1/2 + 1)/(1/2 + 1) = x^(3/2)/(3/2) = 2/3 · x^(3/2): wykładnik i dzielenie policzone osobno (S34)
@@ -799,8 +841,8 @@
                 + (n1.d === 2n && n1.n > 1n && /√/.test(show(res)) ? (function () { // [EN] x^(3/2) = x · x^(1/2) = x√x (S126)
                     var k = (n1.n - 1n) / 2n, xk = k === 1n ? v : v + K.sup(String(k));
                     return '\n' + pw(n1) + ' = ' + xk + ' · ' + v + '^(1/2) = ' + xk + '√' + v;
-                })() : ''), fid);
-        } else line(log, label, '⟦' + integralText(e, v) + '⟧ = ' + show(res), fid);
+                })() : ''), fid, null, parT);
+        } else line(log, label, '⟦' + integralText(e, v) + '⟧ = ' + show(res), fid, null, parT);
         return res;
     }
 
@@ -825,7 +867,8 @@
         return out;
     }
     function substitution(e, v, depth, log) {
-        var list = candidates(e, v), tv = v === 't' ? 'u' : 't', tExpr = variable(tv);
+        var list = candidates(e, v), tv = ['t', 'u', 'w', 'z', 's', 'r', 'y', 'p', 'q', 'm', 'n', 'k'].filter(function (l) { return isFree(l, v); })[0], tExpr = variable(tv);
+        if (!tv) return null;
         for (var i = 0; i < list.length; i++) {
             var g = list[i], dg;
             try { dg = dExpr(g, v, null); } catch (err) { continue; }
@@ -842,14 +885,18 @@
             var inT = mapExpr(ratio, swap);
             if (hasVar(inT, v)) continue;
             var inner = [];
-            var solved = attempt(inner, function (b) { return integ(inT, tv, depth + 1, b); });
+            var wasT = _taken; _taken = _taken.concat([v, tv]); // [EN] w całce z t litery u, v, t z tego kroku są zajęte
+            try { var solved = attempt(inner, function (b) { return integ(inT, tv, depth + 1, b); }); } finally { _taken = wasT; }
             if (!solved) continue;
+            var subRule = function () { return ruleIn('podstawienie-w-calce', { t: tv, x: v }); };
             // [EN] dt = 2 dx, więc dx = dt/2 — skąd dzielenie przez 2 (raport E, C6)
             var solveFor = dg.length === 1 && !eq(dg[0].c, ONE) ? ', więc ' + (dg[0].fs.length ? show([term(ONE, dg[0].fs)]) + ' ' : '') + 'd' + v + ' = d' + tv + '/' + (isInt(dg[0].c) && dg[0].c.n > 0n ? fmt(dg[0].c) : '(' + fmt(dg[0].c) + ')') : '';
-            line(log, 'Podstawienie: ' + tv + ' = ' + key, 'd' + tv + ' = (' + key + ')′ d' + v + ' = ' + paren(dg) + ' d' + v + solveFor + '\n' + integralText(e, v) + ' = ' + integralText(inT, tv));
-            inner.forEach(function (s) { log.push(s); });
+            line(log, 'Podstawienie: ' + tv + ' = ' + key, 'd' + tv + ' = (' + key + ')′ d' + v + ' = ' + paren(dg) + ' d' + v + solveFor + '\n' + integralText(e, v) + ' = ' + integralText(inT, tv), quiet(subRule()), null,
+                { akcja: 'c-podstawienie', par: { t: tv, v: v, g: key, dt: paren(dg) + ' d' + v, zamiana: solveFor.slice(7), samo: show(dg) === '1', stała: !hasVar(dg, v) }, przed: integralText(e, v), rel: '→' });
+            nested(inner).forEach(function (s) { log.push(s); });
             var back = mapExpr(solved, function (a) { return a.k === 'var' && a.v === tv ? g : null; });
-            line(log, 'Wracam do zmiennej ' + v, show(back));
+            _back[key] = g;
+            line(log, 'Wracam do zmiennej ' + v, show(back), quiet(subRule()), null, { akcja: 'c-wracam', par: { t: tv, v: v, g: key, cel: v === _var }, przed: show(solved), rel: '→' });
             return back;
         }
         return null;
@@ -871,7 +918,8 @@
         if (logs.length === 1 && !waves.length) { u = [term(ONE, logs)]; dv = poly; }
         else if (waves.length === 1 && !logs.length && polys.length) { u = poly; dv = [term(ONE, waves)]; }
         else return null;
-        var du = dExpr(u, v, null);
+        var du = dExpr(u, v, null), pair = pickPair(v), U = pair[0], V = pair[1], parts = U + ' = ' + show(u) + ', d' + V + ' = ' + show(dv) + ' d' + v;
+        var rule = function (here) { return ruleIn('przez-czesci', { u: U, v: V }, here); };
         var inner = [];
         var bigV = integ(dv, v, depth + 1, null);
         var next = expandExpr(cMul(bigV, du));
@@ -882,15 +930,18 @@
         // [EN] du i v policzone w osobnych wierszach (S36): du = (u)′ dx, v = ∫ dv
         var dvT = show(dv), vInt = '∫ ' + (dv.length > 1 ? '(' + dvT + ')' : dvT) + ' d' + v;
         line(log, 'Całkuję przez części',
-            'u = ' + show(u) + ', dv = ' + dvT + ' d' + v + '\ndu = (' + show(u) + ')′ d' + v + ' = ' + paren(du) + ' d' + v + '\nv = ' + vInt + ' = ' + show(bigV));
+            parts + '\nd' + U + ' = (' + show(u) + ')′ d' + v + ' = ' + paren(du) + ' d' + v + '\n' + V + ' = ' + vInt + ' = ' + show(bigV), quiet(rule()), null, { akcja: 'c-części', par: { U: U, V: V, v: v, u: show(u), dv: dvT + ' d' + v, log: !!logs.length } });
         if (log) log[log.length - 1].partsU = show(u);
         // [EN] v · du przed uproszczeniem: x²/2 · 1/x = x/2 (S45)
         var vdu = grpT(bigV) + ' · ' + grpN(du), raw = vdu === show(next) ? '' : ' − ∫ ' + vdu + ' d' + v;
-        line(log, 'Podstawiam do wzoru', 'u · v − ∫ v du = ⟦' + uv + (raw || ' − ' + integralText(next, v)) + '⟧' + (raw ? ' = ' + uv + ' − ' + integralText(next, v) : '')
-            + (flip ? ' = ' + uv + sign + integralText(small, v) : ''), 'przez-czesci', 'u = ' + show(u) + ', dv = ' + show(dv) + ' d' + v);
-        inner.forEach(function (s) { log.push(s); });
+        line(log, 'Podstawiam do wzoru', U + ' · ' + V + ' − ∫ ' + V + ' d' + U + ' = ⟦' + uv + (raw || ' − ' + integralText(next, v)) + '⟧' + (raw ? ' = ' + uv + ' − ' + integralText(next, v) : '')
+            + (flip ? ' = ' + uv + sign + integralText(small, v) : ''), rule(parts), null,
+            { akcja: 'c-części-wzór', par: { U: U, V: V, plus: flip }, przed: integralText(e, v), rel: '=' });
+        nested(inner).forEach(function (s) { log.push(s); });
         var out = flip ? cAdd(cMul(u, bigV), rest) : cSub(cMul(u, bigV), rest);
-        line(log, 'Wstawiam policzoną całkę', uv + sign + (rest.length > 1 ? '(' + show(rest) + ')' : show(rest)) + (sameText(uv + sign + show(rest), show(out)) ? '' : ' = ' + show(out)));
+        var restT = rest.length > 1 ? '(' + show(rest) + ')' : show(rest), tailP = sameText(uv + sign + show(rest), show(out)) ? '' : ' = ' + show(out);
+        line(log, 'Wstawiam policzoną całkę', uv + sign + restT + tailP, quiet(rule()), null,
+            { akcja: 'c-części-koniec', par: { nawias: !flip && rest.length > 1 }, przed: uv + sign + hueA(integralText(small, v)), po: uv + sign + hueA(restT) + tailP, rel: '=' });
         return out;
     }
 
@@ -911,17 +962,20 @@
         var uv2 = cMul(vE, G), k2 = mul(neg(sF), ba); // ∫ E·G = uv2 − k2 · I   (G′ = −sF · b · F)
         var dF = cMul(num(mul(sF, b)), G), dG = cMul(num(mul(neg(sF), b)), F);
         var signed = function (k, txt) { return (k.n < 0n ? ' + ' : ' − ') + (eq(k, ONE) || eq(k, neg(ONE)) ? '' : fmt(k.n < 0n ? neg(k) : k) + ' · ') + txt; };
-        line(log, 'Całkuję przez części', 'u = ' + show(F) + ', dv = ' + show(E) + dx + '\ndu = ' + show(dF) + dx + ', v = ' + show(vE)
-            + '\n' + IF + ' = ⟦' + show(uv1) + signed(k1, IG) + '⟧', 'przez-czesci', 'u = ' + show(F) + ', dv = ' + show(E) + dx);
-        line(log, 'Całkuję przez części drugi raz', 'u = ' + show(G) + ', dv = ' + show(E) + dx + '\ndu = ' + show(dG) + dx + ', v = ' + show(vE)
-            + '\n' + IG + ' = ⟦' + show(uv2) + signed(k2, I) + '⟧', 'przez-czesci', 'u = ' + show(G) + ', dv = ' + show(E) + dx);
+        var pair = pickPair(v), U = pair[0], V = pair[1], parC = { U: U, V: V, v: v, f: isSin ? 'sinusa' : 'cosinusa' };
+        var partsC = function (w) { return U + ' = ' + show(w) + ', d' + V + ' = ' + show(E) + dx; }, rule = function (w) { return ruleIn('przez-czesci', { u: U, v: V }, partsC(w)); };
+        line(log, 'Całkuję przez części', partsC(F) + '\nd' + U + ' = ' + show(dF) + dx + ', ' + V + ' = ' + show(vE)
+            + '\n' + IF + ' = ⟦' + show(uv1) + signed(k1, IG) + '⟧', rule(F), null, { akcja: 'c-cykl-1', par: parC });
+        line(log, 'Całkuję przez części drugi raz', partsC(G) + '\nd' + U + ' = ' + show(dG) + dx + ', ' + V + ' = ' + show(vE)
+            + '\n' + IG + ' = ⟦' + show(uv2) + signed(k2, I) + '⟧', rule(G), null, { akcja: 'c-cykl-2', par: parC });
         // I = uv1 − k1(uv2 − k2 I) = uv1 − k1·uv2 + k1k2·I
         var rhs = cSub(uv1, cMul(num(k1), uv2)), kk = mul(k1, k2), left = sub(ONE, kk);
         line(log, 'Wstawiam i dostaję równanie z całką', I + ' = ' + show(uv1) + signed(k1, '(' + show(uv2) + signed(k2, I) + ')')
-            + '\n' + I + ' = ' + show(rhs) + signed(neg(kk), I), 'calka-cykliczna');
-        line(log, 'Przenoszę całkę na lewą stronę', (eq(left, ONE) ? '' : fmt(left) + ' · ') + I + ' = ' + show(rhs), 'calka-cykliczna');
+            + '\n' + I + ' = ' + show(rhs) + signed(neg(kk), I), 'calka-cykliczna', null, { akcja: 'c-cykl-równanie' });
+        var moved = (eq(left, ONE) ? '' : fmt(left) + ' · ') + I + ' = ' + show(rhs);
+        line(log, 'Przenoszę całkę na lewą stronę', moved, 'calka-cykliczna', null, { akcja: 'c-cykl-lewo', przed: I + ' = ' + show(rhs) + signed(neg(kk), I), rel: '⇔' });
         var res = cMul(num(div(ONE, left)), rhs);
-        line(log, 'Dzielę przez ' + fmt(left), I + ' = ' + show(res), 'calka-cykliczna');
+        line(log, 'Dzielę przez ' + fmt(left), I + ' = ' + show(res), 'calka-cykliczna', null, { akcja: 'c-cykl-dzielę', przed: moved, rel: '⇔' });
         _cyc = { a: a, b: b, isSin: isSin, E: E, arg: arg, res: res };
         return res;
     }
@@ -950,9 +1004,15 @@
             // [EN] x³ = x · (x² − 1) + x, czyli x³/(x² − 1) = x + x/(x² − 1) (S55)
             var restP = polyExpr(n, v), restT = restP.length ? (restP[0].c.n < 0n && restP.length === 1 ? ' − ' + show(cNeg(restP)) : ' + ' + show(restP)) : '';
             line(log, 'Dzielę licznik przez mianownik', show(polyExpr(top, v)) + ' = ' + grpT(whole) + ' · ' + paren(polyExpr(q, v)) + restT
-                + '\n' + paren(polyExpr(top, v)) + '/' + paren(polyExpr(q, v)) + ' = ' + show(whole) + (restP.length ? ' + ' + paren(restP) + '/' + paren(polyExpr(q, v)) : ''));
+                + '\n' + paren(polyExpr(top, v)) + '/' + paren(polyExpr(q, v)) + ' = ' + show(whole) + (restP.length ? ' + ' + paren(restP) + '/' + paren(polyExpr(q, v)) : ''), null, null, { akcja: 'c-dzielę', par: { reszta: !!restP.length } });
         }
         var n0 = n[0] || ZERO, n1 = n[1] || ZERO, a = q[2], b = q[1], c = q[0];
+        var wholeInt = function () { // [EN] część całkowita po dzieleniu
+            var wl = log ? [] : null, out = integ(whole, v, depth + 1, wl);
+            if (wl) nested(wl).forEach(function (st) { log.push(st); });
+            return out;
+        };
+        if (whole.length && isZero(n0) && isZero(n1)) return wholeInt(); // [EN] bez reszty nie ma czego rozkładać
         var delta = sub(mul(b, b), mul(R(4), mul(a, c)));
         var res;
         if (delta.n > 0n) {
@@ -967,11 +1027,11 @@
             // [EN] skąd A i B (raport E, C2): rozkład mianownika, równość liczników, wstawienie pierwiastków
             var aPre = eq(a, ONE) ? '' : fmt(a) + ' · ', numText = show(polyExpr([n0, n1], v));
             var times = function (k, L) { return eq(k, ONE) ? L : eq(k, neg(ONE)) ? '−' + L : (isInt(k) ? fmt(k) : '(' + fmt(k) + ')') + L; };
-            if (sf && sf.text === aPre + paren(f1) + paren(f2)) sf.steps.forEach(function (st) { if (log) log.push(Object.assign({}, st, { label: st.label + ' w mianowniku' })); });
-            else line(log, 'Rozkładam mianownik', show(polyExpr(q, v)) + ' = ' + aPre + paren(f1) + paren(f2));
+            if (sf && sf.text === aPre + paren(f1) + paren(f2)) sf.steps.forEach(function (st) { if (log) log.push(Object.assign({}, st, { label: st.label + ' w mianowniku', klucz: 'c-mianownik' })); });
+            else line(log, 'Rozkładam mianownik', show(polyExpr(q, v)) + ' = ' + aPre + paren(f1) + paren(f2), null, null, { akcja: 'c-mianownik' });
             var numE = polyExpr([n0, n1], v), den = aPre + paren(f1) + paren(f2);
-            line(log, 'Zapisuję ułamki proste', paren(numE) + '/(' + den + ') = A/' + (aPre ? '(' + aPre + paren(f1) + ')' : paren(f1)) + ' + B/' + paren(f2)
-                + '\n' + numText + ' = ' + aPre + 'A' + paren(f2) + ' + ' + aPre + 'B' + paren(f1));
+            line(log, 'Zapisuję ułamki proste', paren(numE) + '/(' + den + ') = A/' + paren(f1) + ' + B/' + paren(f2)
+                + '\n' + numText + ' = ' + aPre + 'A' + paren(f2) + ' + ' + aPre + 'B' + paren(f1), null, null, { akcja: 'c-ułamki' });
             var atR = function (r) { return fmt(add(n0, mul(n1, r))); };
             // [EN] wstawienie miejsca zerowego widoczne: 1 = A(−1 − 1) + B(−1 + 1) = −2A (S37)
             var at = function (r, root) {
@@ -979,18 +1039,26 @@
                 return '(' + fmt(r) + (root.n < 0n ? ' + ' + fmt(neg(root)) : ' − ' + fmt(root)) + ')';
             };
             line(log, 'Wyznaczam A i B', v + ' = ' + fmt(r1) + ':  ' + atR(r1) + ' = ' + aPre + 'A' + at(r1, r2) + ' + ' + aPre + 'B' + at(r1, r1) + ' = ' + times(mul(a, sub(r1, r2)), 'A') + ',  A = ' + fmt(A)
-                + '\n' + v + ' = ' + fmt(r2) + ':  ' + atR(r2) + ' = ' + aPre + 'A' + at(r2, r2) + ' + ' + aPre + 'B' + at(r2, r1) + ' = ' + times(mul(a, sub(r2, r1)), 'B') + ',  B = ' + fmt(B));
-            line(log, 'Wstawiam A i B', paren(numE) + '/(' + den + ') = ' + overText(A, f1) + (B.n < 0n ? ' − ' + overText(neg(B), f2) : ' + ' + overText(B, f2)));
+                + '\n' + v + ' = ' + fmt(r2) + ':  ' + atR(r2) + ' = ' + aPre + 'A' + at(r2, r2) + ' + ' + aPre + 'B' + at(r2, r1) + ' = ' + times(mul(a, sub(r2, r1)), 'B') + ',  B = ' + fmt(B), null, null, { akcja: 'c-AB', par: { v: v, r1: fmt(r1), r2: fmt(r2) } });
+            line(log, 'Wstawiam A i B', paren(numE) + '/(' + den + ') = ' + overText(A, f1) + (B.n < 0n ? ' − ' + overText(neg(B), f2) : ' + ' + overText(B, f2)), null, null,
+                { akcja: 'c-wstawiam-AB', przed: paren(numE) + '/(' + den + ') = A/' + paren(f1) + ' + B/' + paren(f2), rel: '→' });
             res = cAdd(cMul(num(A), cFn('lnabs', f1)), cMul(num(B), cFn('lnabs', f2)));
             // [EN] każdy ułamek osobno: ∫ c/(x − a) dx = c · ln|x − a|, w kolejności z rozkładu (S4)
             var lnRow = function (k, f) { return '∫ ' + overText(k, f) + ' d' + v + ' = ' + show(cMul(num(k), cFn('lnabs', f))); };
-            log && log.push({ label: 'Każdy ułamek daje logarytm', math: lnRow(A, f1) + '\n' + lnRow(B, f2), formula: { id: 'ulamki-proste', here: 'c = ' + fmt(A) + ', a = ' + fmt(r1) + ';  c = ' + fmt(B) + ', a = ' + fmt(r2) } });
+            var pa = /^[ab]$/.test(v) ? 'r' : 'a', pb = /^[ab]$/.test(v) ? 's' : 'b'; // [EN] miejsca zerowe jak we wzorze; całka po a: r i s (d myli się z da)
+            log && log.push({ label: 'Każdy ułamek daje logarytm', akcja: 'c-logarytmy', math: lnRow(A, f1) + '\n' + lnRow(B, f2), formula: ruleIn('ulamki-proste', { x: v, a: pa, b: pb }, 'A = ' + fmt(A) + ', ' + pa + ' = ' + fmt(r1) + '\nB = ' + fmt(B) + ', ' + pb + ' = ' + fmt(r2)) });
         } else if (isZero(delta)) {
             var r = div(neg(b), mul(R(2), a));
             var fr = cSub(x, num(r));
             var rest = add(n0, mul(n1, r));
             res = cSub(cMul(num(div(n1, a)), cFn('lnabs', fr)), cMul(num(div(rest, a)), cPow(fr, neg(ONE))));
-            line(log, 'Mianownik jest kwadratem', show(polyExpr(q, v)) + ' = ' + fmt(a) + paren(fr) + '²');
+            line(log, 'Mianownik jest kwadratem', show(polyExpr(q, v)) + ' = ' + (eq(a, ONE) ? '' : fmt(a) + ' · ') + paren(fr) + '²', r.n > 0n ? 'kwadrat-roznicy' : 'kwadrat-sumy', null, { akcja: 'c-kwadrat' });
+            var c1 = div(n1, a), c2 = div(rest, a), over2 = function (k) { return overText(k, fr) + '²'; };
+            var plus2 = function (x, y) { return y[0] === '−' ? x + ' − ' + y.slice(1) : x + ' + ' + y; };
+            if (!isZero(c1) && !isZero(c2)) line(log, 'Rozdzielam licznik', paren(polyExpr([n0, n1], v)) + '/' + paren(polyExpr(q, v)) + ' = ' + plus2(overText(c1, fr), over2(c2)), 'ulamki-proste', null, { akcja: 'c-rozdzielam' });
+            var sq = function (k, x) { return '∫ ' + x + ' d' + v + ' = ' + show(k); };
+            if (!isZero(c1) || !isZero(c2)) line(log, 'Całkuję ułamki', (isZero(c1) ? [] : [sq(cMul(num(c1), cFn('lnabs', fr)), overText(c1, fr))]).concat(isZero(c2) ? [] : [sq(cNeg(cMul(num(c2), cPow(fr, neg(ONE)))), over2(c2))]).join('\n'),
+                'calka-potegi', null, { akcja: 'c-całkuję-kwadrat', par: { ln: !isZero(c1), kwadrat: !isZero(c2) } });
         } else {
             var p = div(b, a), qq = div(c, a);
             var shiftP = div(p, R(2));
@@ -1001,20 +1069,27 @@
             var inside = cAdd(x, num(shiftP));
             var lnPart = cMul(num(m), cFn('ln', polyExpr([qq, p, ONE], v)));
             var atanPart = cMul(cMul(num(k), cPow(s, neg(ONE))), cFn('atan', cMul(inside, cPow(s, neg(ONE)))));
-            if (!isZero(shiftP)) line(log, 'Δ < 0, więc dopełniam do kwadratu', show(polyExpr([qq, p, ONE], v)) + ' = ' + paren(inside) + '² + ' + fmt(s2));
+            if (!isZero(shiftP)) line(log, 'Δ < 0, więc dopełniam do kwadratu', show(polyExpr([qq, p, ONE], v)) + ' = ' + paren(inside) + '² + ' + fmt(s2), shiftP.n < 0n ? 'kwadrat-roznicy' : 'kwadrat-sumy', null, { akcja: 'c-dopełniam' });
             res = cAdd(lnPart, atanPart);
             var aT = show(s), aSq = /^\d+$/.test(aT) ? aT + '²' : '(' + aT + ')²'; // [EN] 4 = 2², a = 2 — skąd a we wzorze
             // [EN] sama 1/(x² + a²): wynik w kształcie wzoru, 1/2 · arctg(x/2), potem uproszczony (raport E, C7)
             var plainAt = isZero(m) && eq(k, ONE) && isZero(shiftP);
-            var put = plainAt ? '1/' + aT + ' · arctg(' + v + '/' + aT + ')' : show(res);
-            line(log, 'Korzystam z tablicy całek', fmt(s2) + ' = ' + aSq + ',  a = ' + aT + ':  ∫ 1/(' + v + '² + a²) d' + v + ' = ⟦' + put + '⟧'
-                + (put !== show(res) ? ' = ' + show(res) : ''), 'calka-arctg');
+            // [EN] licznik z x: pochodna mianownika daje logarytm, reszta arcus tangens — każda część osobno, bez „∫ 1/(x² + a²) dx = ln… + arctg…”
+            var Qm = polyExpr([qq, p, ONE], v), sQ = isZero(shiftP) ? show(Qm) : paren(inside) + '² + ' + fmt(s2);
+            if (!isZero(m)) {
+                var dQ = polyExpr([p, R(2)], v), mT = eq(m, ONE) ? '' : fmt(m) + ' · ';
+                line(log, 'Rozdzielam licznik', paren(polyExpr([n0, n1], v)) + '/' + paren(polyExpr(q, v)) + ' = ' + mT + paren(dQ) + '/' + paren(Qm)
+                    + (isZero(k) ? '' : (k.n < 0n ? ' − ' : ' + ') + overText(k.n < 0n ? neg(k) : k, Qm)), 'liniowosc-calki', null, { akcja: 'c-rozdzielam', par: { pochodna: show(dQ) } });
+                line(log, 'Licznik to pochodna mianownika', mT + '∫ ' + paren(dQ) + '/' + paren(Qm) + ' d' + v + ' = ' + show(lnPart), 'tablica-calek', null, { akcja: 'c-ln-mianownik' });
+            }
+            // [EN] k/a · arctg(x/a), dopiero potem uproszczone: widać, gdzie trafia a
+            var aL = v === 'a' ? 'c' : 'a'; // [EN] ∫ 1/(a² + c²) da, nie 1/(a² + a²)
+            var over = function (t) { return /^(√?\d+|√\(\d+\/\d+\))$/.test(t) ? t : '(' + t + ')'; };
+            var raw = !plainAt && aT === '1' ? show(atanPart) : over(fmt(k)) + '/' + over(aT) + ' · arctg(' + (isZero(shiftP) ? v : '(' + show(inside) + ')') + '/' + over(aT) + ')';
+            if (!isZero(k)) line(log, 'Korzystam z tablicy całek', fmt(s2) + ' = ' + aSq + ',  ' + aL + ' = ' + aT + ':  ∫ ' + (plainAt ? '1/(' + v + '² + ' + aL + '²)' : (isInt(k) ? fmt(k) : '(' + fmt(k) + ')') + '/(' + sQ + ')') + ' d' + v + ' = ⟦' + raw + '⟧'
+                + (raw !== show(atanPart) ? ' = ' + show(atanPart) : ''), ruleIn('calka-arctg', { x: v, a: aL }, aL + ' = ' + aT), null, { akcja: 'c-arctg', par: { a: aL } });
         }
-        if (whole.length) {
-            var wholeInt = integ(whole, v, depth + 1, log);
-            return cAdd(wholeInt, res);
-        }
-        return res;
+        return whole.length ? cAdd(wholeInt(), res) : res;
     }
 
     function expanded(e, v, depth, log) {
@@ -1024,9 +1099,11 @@
         var fr = /^\(([^()]+)\)\/(\w+|\([^()]+\))$/.exec(show(e));
         if (fr) {
             var pieces = fr[1].split(/ (?=[+−] )/).map(function (q, i) { return (i ? ' ' + q.slice(0, 2) + q.slice(2) : q) + '/' + fr[2]; }).join('');
-            line(log, 'Dzielę każdy wyraz licznika przez ' + fr[2], integralText(e, v) + ' = ∫ (' + pieces + ') d' + v + ' = ' + integralText(open, v), 'dzielenie-sumy');
-        } else line(log, 'Wymnażam nawiasy', integralText(e, v) + ' = ' + integralText(open, v));
-        return integ(open, v, depth + 1, log);
+            line(log, 'Dzielę każdy wyraz licznika przez ' + fr[2], integralText(e, v) + ' = ∫ (' + pieces + ') d' + v + ' = ' + integralText(open, v), 'dzielenie-sumy', null, { akcja: 'c-dzielę-wyrazy' });
+        } else line(log, 'Wymnażam nawiasy', integralText(e, v) + ' = ' + integralText(open, v), null, null, { akcja: 'c-wymnażam' });
+        var mine = log ? [] : null, res = integ(open, v, depth + 1, mine);
+        if (mine) nested(mine).forEach(function (st) { log.push(st); });
+        return res;
     }
 
     // ── Polecenia ────────────────────────────────────────────
@@ -1070,6 +1147,8 @@
         szosta: 6, szostego: 6, sixth: 6
     };
     var ORD_PRE = '(?:pierwsza|pierwszego\\s+rzedu|first|druga|drugiego\\s+rzedu|second|trzecia|trzeciego\\s+rzedu|third|czwarta|czwartego\\s+rzedu|fourth|piata|piatego\\s+rzedu|fifth|szosta|szostego\\s+rzedu|sixth)';
+    var BY_HEAD = /^(?:po|wzgledem|with respect to)\s+([a-z])\s+(?:z:\s+|(?:ze?|of)\s+(?![+*/^·×÷=:]|[−-]\s))?(?:funkcji\s+)?(?=\S)/;
+    var BY_TAIL = /\s+(?:po|wzgledem|with respect to)\s+([a-z])$/;
     function detectRaw(raw) {
         var s = K.fold(raw);
         if (!s || s.length > K.MAX_INPUT) return null;
@@ -1125,6 +1204,9 @@
                     }
                 }
             }
+            // [EN] „pochodna po t z t²·sin(t)”: zmienna przed wzorem — to samo co „… po t” na końcu
+            var byHead = BY_HEAD.exec(body0);
+            if (byHead) { vD = byHead[1]; body0 = body0.slice(byHead[0].length); b0At += byHead[0].length; }
             // [EN] zapis z arkusza: „obliczyć pochodną funkcji f(x) = x^3 sin x” / „pochodna y = sin^5 x”
             var fnHead = /^(([fgh])\s*\(\s*([a-z])\s*\)|y)\s*=\s*/.exec(body0), fnName = null;
             if (fnHead) {
@@ -1139,9 +1221,10 @@
                     var pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(body0);
                     if (pt) { at = pt[1]; ptAt = b0At + body0.length - pt[1].length; body0 = body0.slice(0, pt.index); _dChanged = true; }
                 }
-                if (vD == null) {
-                    var by = /\s+(?:po|wzgledem|with respect to)\s+([a-z])$/.exec(body0);
-                    if (by) { vD = by[1]; body0 = body0.slice(0, by.index); _dChanged = true; }
+                var by = BY_TAIL.exec(body0);
+                if (by) {
+                    if (vD != null && vD !== by[1]) return null; // [EN] „po t z t² po x”: dwie różne zmienne — odmowa, nie iloczyn p·o·x
+                    vD = by[1]; body0 = body0.slice(0, by.index); _dChanged = true;
                 }
                 if (!_dChanged) break;
             }
@@ -1161,7 +1244,10 @@
         }
         m = /^(?:oblicz\s+)?(?:(?:calka|calke|calkuj|integral|integrate)(?:\s+(?:nieoznaczona|oznaczona))?(?:\s+of)?(?:\s+z(?=\s))?|∫)\s*(.*)$/.exec(s);
         if (!m || !m[1]) return null;
-        var body = m[1], from = null, to = null, iAt = s.length - m[1].length, fromAt = null, toAt = null;
+        var body = m[1], from = null, to = null, iAt = s.length - m[1].length, fromAt = null, toAt = null, v = null;
+        var iBy = BY_HEAD.exec(body); // [EN] „całka po t z …”
+        if (iBy) { v = iBy[1]; body = body.slice(iBy[0].length); iAt += iBy[0].length; }
+        var iSrc = body;
         var head = /^(?:od|from)\s+(\S+)\s+(?:do|to)\s+(\S+)\s+(.+)$/.exec(body);
         var tail = /^(.+?)\s+(?:od|from)\s+(.+?)\s+(?:do|to)\s+(.+)$/.exec(body);
         if (head) {
@@ -1169,16 +1255,18 @@
             fromAt = iAt + /^(?:od|from)\s+/.exec(body)[0].length;
             toAt = iAt + /^(?:od|from)\s+\S+\s+(?:do|to)\s+/.exec(body)[0].length;
             iAt += body.length - head[3].length;
-            var hOf = /^(?:of\s+|z\s+(?!d[a-z]$|[+*\/^·×÷]|[−-]\s))/.exec(head[3]);
+            var hBy = v == null ? BY_HEAD.exec(head[3]) : null; // [EN] „całka od 0 do 1 po t z t²”: zmienna za granicami
+            var hOf = hBy || /^(?:of\s+|z\s+(?!d[a-z]$|[+*\/^·×÷]|[−-]\s))/.exec(head[3]);
+            if (hBy) v = hBy[1];
             body = hOf ? head[3].slice(hOf[0].length) : head[3];
             if (hOf) iAt += hOf[0].length;
         } else if (tail) {
             body = tail[1]; from = tail[2]; to = tail[3];
-            fromAt = iAt + /^(.+?)\s+(?:od|from)\s+/.exec(m[1])[0].length;
-            toAt = iAt + m[1].length - tail[3].length;
+            fromAt = iAt + /^(.+?)\s+(?:od|from)\s+/.exec(iSrc)[0].length;
+            toAt = iAt + iSrc.length - tail[3].length;
         }
-        var dx = /\s*d([a-z])$/.exec(body);
-        var v = null;
+        var dx = /\s*d([a-z])$/.exec(body) || BY_TAIL.exec(body);
+        if (dx && v != null && v !== dx[1]) return null; // [EN] „po t z t² dx”: dwie różne zmienne
         if (dx) { v = dx[1]; body = body.slice(0, dx.index); }
         return body.trim() ? { kind: 'i', src: body.trim(), v: v, from: from, to: to, bodyAt: lead(body, iAt), fromAt: fromAt, toAt: toAt } : null;
     }
@@ -1191,7 +1279,7 @@
         _var = v;
         var otherVars = Object.keys(varsIn(e, {})).filter(function (u) { return u !== v; }).sort();
         var paramNote = otherVars.length ? ('po ' + v + ' (' + otherVars.join(', ') + ' — ' + (otherVars.length === 1 ? 'stała' : 'stałe') + ')') : null;
-        var steps = [{ label: paramNote ? ('Funkcja, ' + paramNote) : 'Funkcja', math: name + ' = ' + show(e) }];
+        var steps = [{ label: paramNote ? ('Funkcja, ' + paramNote) : 'Funkcja', math: name + ' = ' + show(e), akcja: 'd-funkcja' }];
         var res = dExpr(e, v, steps);
         if (!sameAsDerivative(e, res, v)) throw new NotSupported();
         // [EN] wynik w kolejności z rachunku (3x² · sin(x) + x³ · cos(x)), nie posortowany na nowo
@@ -1206,26 +1294,30 @@
         var order = d.order == null ? 1 : d.order;
         if (order < 1 || order > 6) throw new NotSupported();
         var c = derivCore(e, v, 'f(' + v + ')'), steps = c.steps, res = c.res, paramNote = c.paramNote;
+        var rank = function (list, n) { if (order > 1) list.forEach(function (st) { st.klucz = '#' + (n === 1 ? 1 : n === 2 || order === 3 ? n : n === order ? 'n' : 2); }); }; // [EN] etap planu to rząd pochodnej, nie pojedynczy wzór
+        rank(steps, 1);
         for (var k = 2; k <= order; k++) {
-            steps.push({ label: derivLabel(k - 1), math: 'f' + derivMark(k - 1) + '(' + v + ') = ' + c.body });
+            steps.push({ label: derivLabel(k - 1), math: 'f' + derivMark(k - 1) + '(' + v + ') = ' + c.body, akcja: 'd-rząd' });
             var cNext = derivCore(res, v, 'f' + derivMark(k - 1) + '(' + v + ')');
             cNext.steps.shift(); // [EN] „f′(x) = …” już stoi wyżej
+            rank(cNext.steps, k);
             steps = steps.concat(cNext.steps); res = cNext.res; c = cNext;
         }
         var mark = derivMark(order), text = 'f' + mark + '(' + v + ') = ' + c.body;
         var outLabel = order === 1 ? 'Pochodna' : derivLabel(order);
         if (d.at == null) {
-            steps.push({ label: 'Wynik', math: text });
+            steps.push({ label: 'Wynik', math: text, akcja: 'd-wynik' });
             var outD = K.done(outLabel, text, null, steps);
             if (paramNote && outD.explain) outD.explain.paramNote = paramNote;
             return outD;
         }
-        steps.push({ label: outLabel, math: text });
+        steps.push({ label: outLabel, math: text, akcja: 'd-rząd' });
         var p = pointValue(res, v, d.at), head = 'f' + mark + '(' + p.text + ')';
-        steps.push({ label: 'Wstawiam ' + v + ' = ' + p.text, math: head + ' = ' + putIn(res, v, p.text) + ' = ' + p.out });
-        steps.push({ label: 'Wynik', math: head + ' = ' + p.out });
+        var eqP = p.exact ? ' = ' : ' '; // [EN] out ma już „≈”
+        steps.push({ label: 'Wstawiam ' + v + ' = ' + p.text, formula: { id: 'styczna' }, math: head + ' = ' + putIn(res, v, p.text) + eqP + p.out, akcja: 'd-punkt', par: { v: v, a: p.text }, przed: text, rel: '→' });
+        steps.push({ label: 'Wynik', math: head + eqP + p.out, akcja: 'd-wynik' });
         // [EN] wynik mówi, czego to wartość (audyt #86: samo „12” po klawiszu f′(a)); „=” do pola wstawia samą liczbę
-        var outPt = K.done('Pochodna w punkcie', head + ' = ' + p.out, p.value, steps);
+        var outPt = K.done('Pochodna w punkcie', head + eqP + p.out, p.value, steps);
         if (paramNote && outPt.explain) outPt.explain.paramNote = paramNote;
         return outPt;
     }
@@ -1249,15 +1341,15 @@
         var lin = (isZero(m) ? '' : (eq(m, ONE) ? '' : eq(m, neg(ONE)) ? '−' : fmt(m)) + v)
             + (isZero(b) ? (isZero(m) ? '0' : '') : (isZero(m) ? fmt(b) : b.n < 0n ? ' − ' + fmt(neg(b)) : ' + ' + fmt(b)));
         var steps = c.steps;
-        steps.push({ label: 'Pochodna', math: 'f′(' + v + ') = ' + c.body });
-        steps.push({ label: 'Liczę f(' + A + ')', formula: { id: 'styczna' }, math: 'f(' + A + ') = ' + putIn(e, v, A) + ' = ' + fa.out });
-        steps.push({ label: 'Liczę f′(' + A + ')', formula: { id: 'styczna' }, math: 'f′(' + A + ') = ' + putIn(c.res, v, A) + ' = ' + ma.out });
+        steps.push({ label: 'Pochodna', math: 'f′(' + v + ') = ' + c.body, akcja: 'd-rząd' });
+        steps.push({ label: 'Liczę f(' + A + ')', akcja: 's-wartość', par: { v: v, a: A }, formula: { id: 'styczna' }, math: 'f(' + A + ') = ' + putIn(e, v, A) + ' = ' + fa.out });
+        steps.push({ label: 'Liczę f′(' + A + ')', akcja: 's-nachylenie', par: { v: v, a: A }, formula: { id: 'styczna' }, math: 'f′(' + A + ') = ' + putIn(c.res, v, A) + ' = ' + ma.out });
         var xa = aN.n === 0n ? v : '(' + v + (aN.n < 0n ? ' + ' + fmt(neg(aN)) : ' − ' + A) + ')';
         var mid = isZero(m) ? fa.out : fmtParen0(m) + xa + (isZero(fa.exact) ? '' : fa.exact.n < 0n ? ' − ' + fmt(neg(fa.exact)) : ' + ' + fa.out);
-        steps.push({ label: 'Wstawiam do wzoru stycznej', formula: { id: 'styczna' },
+        steps.push({ label: 'Wstawiam do wzoru stycznej', akcja: 's-wzór', par: { a: A }, formula: { id: 'styczna' },
             math: 'y = ⟦f′(' + A + ')(' + v + ' − ' + (aN.n < 0n ? '(' + A + ')' : A) + ') + f(' + A + ')⟧ = ' + mid + ' = ' + lin });
         var text = 'y = ' + lin;
-        steps.push({ label: 'Wynik', math: text });
+        steps.push({ label: 'Wynik', math: text, akcja: 'd-wynik' });
         return K.done('Styczna', text, null, steps);
     }
     function fmtParen0(r) { return eq(r, ONE) ? '' : eq(r, neg(ONE)) ? '−' : r.d !== 1n ? '(' + fmt(r) + ') · ' : fmt(r); }
@@ -1295,38 +1387,68 @@
         }
         return value;
     }
+    var _back = {}; // [EN] podstawienia t = g(x) tego zadania: zapis g → wyrażenie (granice dla t w karcie błędu)
     var _cyc = null; // [EN] całka cykliczna w tym zadaniu → drugi sposób „Gotowy wzór”
     function cyclicFormula(e, v, c) { // [EN] tylko gdy całka to samo e^(ax) · sin/cos(bx), bez stałej przed
-        var fn = c.isSin ? 'sin' : 'cos', ab = 'a = ' + fmt(c.a) + ', b = ' + fmt(c.b);
-        var wz = c.isSin ? 'e^(ax) · (a · sin(bx) − b · cos(bx))/(a² + b²)' : 'e^(ax) · (a · cos(bx) + b · sin(bx))/(a² + b²)';
-        return { label: 'Korzystam z gotowego wzoru', math: ab + '\n∫ e^(ax) · ' + fn + '(bx) dx = ⟦' + wz + '⟧\n' + integralText(e, v) + ' = ' + show(c.res), formula: { id: 'calka-cykliczna', here: ab } };
+        var fn = c.isSin ? 'sin' : 'cos', g = v === 'a' || v === 'b' ? 'x' : v, ab = 'a = ' + fmt(c.a) + ', b = ' + fmt(c.b);
+        var wz = 'e^(a' + g + ') · (a · ' + fn + '(b' + g + ') ' + (c.isSin ? '− b · cos(b' : '+ b · sin(b') + g + '))/(a² + b²)';
+        return { label: 'Korzystam z gotowego wzoru', akcja: 'c-gotowy-wzór', math: ab + '\n∫ e^(a' + g + ') · ' + fn + '(b' + g + ') d' + g + ' = ⟦' + wz + '⟧\n' + integralText(e, v) + ' = ' + show(c.res), formula: ruleIn('calka-cykliczna', { x: g }, ab) };
     }
+    var ORD_PART = ['pierwszy', 'drugi', 'trzeci', 'czwarty', 'piąty', 'szósty'];
     function integral(e, v, d) {
-        _var = v; _cyc = null;
+        _var = v; _cyc = null; _back = {};
         // [EN] granice widać od pierwszego kroku: ∫(0→1) x² dx (rysowane jako ∫ z granicami)
         var pi = function (b) { return String(b).replace(/\bpi\b/g, 'π'); }; // [EN] π jak w dalszych krokach
-        var steps = [{ label: 'Całka', math: d && d.from != null ? '∫(' + pi(d.from) + '→' + pi(d.to) + ') ' + (e.length > 1 ? '(' + show(e) + ')' : show(e)) + ' d' + v : integralText(e, v) }];
+        var steps = [{ label: 'Całka', akcja: 'c-zadanie', math: d && d.from != null ? '∫(' + pi(d.from) + '→' + pi(d.to) + ') ' + (e.length > 1 ? '(' + show(e) + ')' : show(e)) + ' d' + v : integralText(e, v) }];
         var F = integ(e, v, 0, steps);
         if (!sameAsDerivative(F, e, v)) throw new NotSupported();
         // [EN] sprawdzenie z rachunkiem pochodnej (S5, S17): wiersze z silnika pochodnych, potem zgodność z funkcją pod całką
-        var rowsD = [], dl = [];
+        var rowsD = [], dl = [], seen = [], groups = [], byStep = [], ends = [];
+        // [EN] (x)′ = 1, (1)′ = 0, (x + 1)′ = 1 + 0 = 1 → jeden wiersz (x + 1)′ = 1; bez wierszy „A = A” (S123)
+        var SUMD = /^(\([^()]*\)′) = −?\d+(?: [+−] \d+)+ = (−?\d+)$/, TRIV = /^\((−?\d+|[a-z])\)′ = [01]$/;
+        var tidy = function (rows) {
+            rows = rows.filter(function (r) { var sd = r.split(' = '); return !(sd.length === 2 && sd[0] === sd[1]); });
+            rows = rows.filter(function (r, i) { // [EN] trywialne wiersze tuż przed zwiniętą sumą znikają
+                if (!TRIV.test(r)) return true;
+                for (var j = i + 1; j < rows.length && TRIV.test(rows[j]); j++);
+                return !(j < rows.length && SUMD.test(rows[j]));
+            }).map(function (r) { return r.replace(SUMD, '$1 = $2'); });
+            // [EN] S123: (ln|x − 1|)′ = 1/(x − 1) · (x − 1)′ i osobno (x − 1)′ = 1 → jeden wiersz z wynikiem
+            return rows.reduce(function (acc, r, i, all) {
+                if (acc.skip === i) return acc;
+                var m = /^(.*) = (.*) · (\(([^()]*)\)′)$/.exec(r), nx = all[i + 1], nm = nx && /^(\([^()]*\)′) = (−?\d+)$/.exec(nx);
+                if (m && nm && nm[1] === m[3]) { acc.out.push(r + ' = ' + m[2] + ' · ' + nm[2] + (nm[2] === '1' ? ' = ' + m[2] : '')); acc.skip = i + 1; }
+                else acc.out.push(r);
+                return acc;
+            }, { out: [], skip: -1 }).out;
+        };
+        var checkRows = function (st) { // [EN] wiersze kroku pochodnej, których jeszcze nie było
+            return [].concat.apply([], (st.how || []).map(checkRows)).concat(st.math.split('\n').map(function (r) {
+                r = r.replace(/[⟦⟧⦃⦄⦅⦆]/g, '');
+                return r.indexOf(' = ') < 0 && /\)′ [+−] /.test(r) ? (st.przed || '(' + show(F) + ')′') + ' = ' + r : r; // [EN] rozbicie na sumę pochodnych: całego wyniku albo tylko środka
+            }).filter(function (r) {
+                var sides = r.split(' = ');
+                if (sides.length === 2 && sides[0] === sides[1]) return false; // [EN] 2 · eˣ = 2 · eˣ nic nie mówi
+                if (seen.indexOf(r) >= 0 || r.split(',  ').length > 1 && r.split(',  ').every(function (q) { return seen.indexOf(q) >= 0 || seen.some(function (x) { return x.indexOf(q.split(' = ')[0] + ' = ') === 0; }); })) return false;
+                seen.push(r);
+                return true;
+            }));
+        };
         try {
             var dF = dExpr(F, v, dl);
-            dl.forEach(function (st) {
-                st.math.split('\n').forEach(function (r) {
-                    r = r.replace(/[⟦⟧⦃⦄⦅⦆]/g, '');
-                    if (r.indexOf(' = ') < 0 && /\)′ [+−] /.test(r)) r = '(' + show(F) + ')′ = ' + r; // [EN] rozbicie na sumę pochodnych
-                    var sides = r.split(' = ');
-                    if (sides.length === 2 && sides[0] === sides[1]) return; // [EN] 2 · eˣ = 2 · eˣ nic nie mówi
-                    if (rowsD.indexOf(r) >= 0 || r.split(',  ').length > 1 && r.split(',  ').every(function (q) { return rowsD.indexOf(q) >= 0 || rowsD.some(function (x) { return x.indexOf(q.split(' = ')[0] + ' = ') === 0; }); })) return;
-                    rowsD.push(r);
-                });
+            dl.forEach(function (st) { // [EN] wiersze jednego składnika sumy trzymają się razem
+                var g = groups[groups.length - 1], cz = F.length > 1 ? st.cz : undefined; // [EN] suma w środku złożenia to nie składniki wyniku
+                if (!g || g.cz !== cz) { groups.push(g = { cz: cz, rows: [] }); seen = []; } // [EN] każdy składnik ma własny pełny rachunek
+                g.rows = g.rows.concat(checkRows(st));
             });
-            if (F.length > 1 && rowsD.length) { // [EN] na końcu suma pochodnych składników, która się redukuje do funkcji spod całki
+            groups.forEach(function (g) { g.rows = tidy(g.rows); });
+            groups = groups.filter(function (g) { return g.rows.length; });
+            rowsD = ends; // [EN] dalej: wiersze zamykające rachunek
+            if (F.length > 1 && groups.length) { // [EN] na końcu suma pochodnych składników, która się redukuje do funkcji spod całki
                 var partsD = viewOrder(F).map(function (t) { return grpT(dTerm(t, v, null)); });
                 rowsD.push(partsD.map(function (x, i) { return !i ? x : x[0] === '−' ? ' − ' + x.slice(1) : ' + ' + x; }).join('') + ' = ' + show(dF));
             }
-            if (rowsD.length && show(dF) !== show(e)) {
+            if (groups.length && show(dF) !== show(e)) {
                 // [EN] dwa ułamki na wspólnym mianowniku: 1/(2(x − 1)) − 1/(2(x + 1)) = (2(x + 1) − 2(x − 1))/(4(x − 1)(x + 1)) = … (S121)
                 var common = '';
                 try {
@@ -1351,28 +1473,26 @@
                 } catch (x2) { common = ''; }
                 rowsD.push(show(dF) + common + ' = ' + show(e));
             }
-            // [EN] (x)′ = 1, (1)′ = 0, (x + 1)′ = 1 + 0 = 1 → jeden wiersz (x + 1)′ = 1; bez wierszy „A = A” (S123)
-            var SUMD = /^(\([^()]*\)′) = −?\d+(?: [+−] \d+)+ = (−?\d+)$/, TRIV = /^\((−?\d+|[a-z])\)′ = [01]$/;
-            rowsD = rowsD.filter(function (r) { var sd = r.split(' = '); return !(sd.length === 2 && sd[0] === sd[1]); });
-            rowsD = rowsD.filter(function (r, i) { // [EN] trywialne wiersze tuż przed zwiniętą sumą znikają
-                if (!TRIV.test(r)) return true;
-                for (var j = i + 1; j < rowsD.length && TRIV.test(rowsD[j]); j++);
-                return !(j < rowsD.length && SUMD.test(rowsD[j]));
-            }).map(function (r) { return r.replace(SUMD, '$1 = $2'); });
-            // [EN] S123: (ln|x − 1|)′ = 1/(x − 1) · (x − 1)′ i osobno (x − 1)′ = 1 → jeden wiersz z wynikiem
-            rowsD = rowsD.reduce(function (acc, r, i, all) {
-                if (acc.skip === i) return acc;
-                var m = /^(.*) = (.*) · (\(([^()]*)\)′)$/.exec(r), nx = all[i + 1], nm = nx && /^(\([^()]*\)′) = (−?\d+)$/.exec(nx);
-                if (m && nm && nm[1] === m[3]) { acc.out.push(r + ' = ' + m[2] + ' · ' + nm[2] + (nm[2] === '1' ? ' = ' + m[2] : '')); acc.skip = i + 1; }
-                else acc.out.push(r);
-                return acc;
-            }, { out: [], skip: -1 }).out;
-        } catch (x) { rowsD = []; }
-        if (rowsD.length > 99) rowsD = []; // shortcut: bardzo długie sprawdzenie zostaje jednym wierszem, rozwinąć przy przeglądzie ucznia
-        steps.push({ label: 'Sprawdzenie', math: (rowsD.length ? rowsD.join('\n') + '\n' : '') + '(' + show(F) + ')′ = ' + show(e) + ' ✓' });
+            ends = tidy(ends);
+        } catch (x) { groups = []; ends = []; }
+        // [EN] dłuższe różniczkowanie (od 3 linii) siedzi pod „Pokaż, jak”; na wierzchu sam wniosek. Rachunek sumy: osobna karta na każdy składnik
+        var fin = '(' + show(F) + ')′ = ' + show(e) + ' ✓', parS = { akcja: 'c-sprawdzenie' };
+        rowsD = [].concat.apply([], groups.map(function (g) { return g.rows; })).concat(ends);
+        if (rowsD.length === 1 && rowsD[0] + ' ✓' === fin) rowsD = []; // [EN] (ln|x|)′ = 1/x nie dwa razy
+        var how = [], split = rowsD.length > 4 && groups.some(function (g) { return g.cz != null; });
+        if (!split) how.push({ label: 'Różniczkuję wynik', math: rowsD.join('\n'), akcja: 'c-spr-wynik' });
+        else {
+            groups.forEach(function (g) {
+                if (g.cz == null) how.push({ formula: { id: 'liniowosc-pochodnej' }, label: 'Rozbijam na sumę pochodnych', math: g.rows.join('\n'), akcja: 'c-spr-suma' });
+                else how.push({ formula: { id: 'sprawdzenie-calki' }, label: 'Różniczkuję wynik: ' + (ORD_PART[g.cz] || 'następny') + ' składnik', math: g.rows.join('\n'), akcja: 'c-spr-składnik' });
+            });
+            if (ends.length) how.push({ formula: { id: 'sprawdzenie-calki' }, label: 'Zbieram wszystko razem', math: ends.join('\n'), akcja: 'c-spr-razem' });
+        }
+        steps.push(rowsD.length > 2 ? Object.assign({ label: 'Sprawdzenie', math: fin, how: how }, parS)
+            : Object.assign({ label: 'Sprawdzenie', math: rowsD.concat(fin).join('\n') }, parS));
         if (d.from == null) {
             var text = show(F) + ' + C';
-            steps.push({ label: 'Wynik', math: text });
+            steps.push({ label: 'Wynik', math: text, akcja: 'c-wynik' });
             var out = K.done('Całka', text, null, steps);
             if (_cyc && e.length === 1 && eq(e[0].c, ONE) && e[0].fs.length === 2) {
                 out.explain.methods = [{ label: 'Dwa razy przez części', steps: steps },
@@ -1380,10 +1500,10 @@
             }
             return out;
         }
+        if (Object.keys(varsIn(F, {})).some(function (l) { return l !== v; })) throw new NotSupported(); // [EN] a·x² od 0 do 1: wynik zależy od a, a liczby za a nie zgadujemy
         var lo = boundValue(d.from), hi = boundValue(d.to);
         var atLo = {}, atHi = {};
         atLo[v] = lo.value; atHi[v] = hi.value;
-        atLo['*'] = atHi['*'] = 1.37;
         var value = evalExpr(F, atHi) - evalExpr(F, atLo);
         var check = simpson(e, v, lo.value, hi.value);
         if (!isFinite(value) || !isFinite(check) || Math.abs(value - check) > 1e-5 * (1 + Math.abs(check))) throw new NotSupported();
@@ -1400,12 +1520,18 @@
         // [EN] odejmowanie liczby ujemnej rozpisane: 8/3 − (−1/3) = 8/3 + 1/3 (S125)
         var minusNeg = /^−/.test(aT) && !/^≈/.test(res) ? ' = ' + bT + ' + ' + aT.slice(1) : '';
         if (minusNeg && a && b && a.d === b.d && b.d > 1n && fmt(R(b.n - a.n, b.d)) !== (b.n - a.n) + '/' + b.d) minusNeg += ' = ' + (b.n - a.n) + '/' + b.d; // [EN] 8/3 + 1/3 = 9/3 = 3
+        steps.forEach(function (st) { // [EN] granice dotyczą x, nie t: karta błędu przy powrocie do x podaje, jakie byłyby dla t
+            if (st.akcja !== 'c-wracam' || st.par.v !== v) return;
+            var tb = [lo, hi].map(function (q) { try { return pointValue(_back[st.par.g], v, q.text.replace(/π/g, 'pi')).out; } catch (x) { return null; } });
+            if (tb[0] && tb[1]) st.par.granice = { a: lo.text, b: hi.text, ta: tb[0], tb: tb[1] };
+        });
         steps.push({
+            akcja: 'c-granice', par: { a: lo.text, b: hi.text, v: v, Fa: aT, równe: !!a || Math.abs(Number(aT.replace('−', '-').replace(',', '.')) - evalExpr(F, atLo)) < 1e-12 }, przed: steps[0].math, rel: /^≈/.test(res) ? '→' : '=',
             label: 'Liczę F(b) − F(a)', formula: { id: 'newton-leibniz' },
-            math: 'F(' + v + ') = ' + show(F) + (vals.length ? '\n' + vals.join(',  ') : '') + '\nF(' + hi.text + ') − F(' + lo.text + ') = ⟦' + putHi + ' − ' + putLo + '⟧ = '
+            math: 'F(' + v + ') = ' + show(F) + (vals.length ? '\n' + vals.join(',  ') : '') + '\nF(' + hi.text + ') − F(' + lo.text + ') = ⟦' + putHi + ' − ' + putLo + (/^≈/.test(res) ? '⟧ ≈ ' : '⟧ = ')
                 + bT + ' − ' + aT.replace(/^−(.*)$/, '(−$1)') + minusNeg + (/^≈/.test(res) ? ' ' : ' = ') + res
         });
-        steps.push({ label: 'Wynik', math: res });
+        steps.push({ label: 'Wynik', math: res, akcja: 'c-liczba' });
         return K.done('Całka oznaczona', res, value, steps);
     }
     // [EN] F z granicą w miejscu zmiennej: x³/3 → 1³/3, −cos(x) → (−cos(π)), 2x → 2 · 3; zmienna tylko jako osobna litera (nie t w tg)
@@ -1447,7 +1573,7 @@
         var f = fromAst(K.parse(d.src)), g = fromAst(K.parse(d.g)), v = pickVar(cAdd(f, g), d.v);
         _var = v;
         var h = expandExpr(cSub(f, g)), c = polyCoefs(h, v), steps = [], name = function (e) { return show(e); };
-        steps.push({ label: d.under ? 'Pole pod wykresem' : 'Pole między wykresami', math: d.under ? 'y = ' + name(f) + ',  od ' + d.from + ' do ' + d.to : 'y = ' + name(f) + ',  y = ' + name(g) + (d.from != null ? ',  od ' + d.from + ' do ' + d.to : '') });
+        steps.push({ label: d.under ? 'Pole pod wykresem' : 'Pole między wykresami', akcja: 'p-zadanie', math: d.under ? 'y = ' + name(f) + ',  od ' + d.from + ' do ' + d.to : 'y = ' + name(f) + ',  y = ' + name(g) + (d.from != null ? ',  od ' + d.from + ' do ' + d.to : '') });
         var lo = d.from != null ? boundValue(d.from) : null, hi = d.to != null ? boundValue(d.to) : null;
         if (lo && hi && !(lo.value < hi.value)) throw new NotSupported();
         var pts;
@@ -1456,9 +1582,9 @@
             if (!rs) throw new NotSupported();
             if (!d.under) {
                 var eqT = name(f) + ' = ' + name(g) + (d.g === '0' ? '' : '\n' + show(h) + ' = 0');
-                line(steps, 'Szukam punktów przecięcia', eqT + '\n' + (rs.length ? rs.map(function (r, i) { return v + (rs.length > 1 ? K.sub_(String(i + 1)) : '') + ' = ' + fmt(r); }).join(', ') : 'brak rozwiązań'), 'pole-miedzy-krzywymi');
+                line(steps, 'Szukam punktów przecięcia', eqT + '\n' + (rs.length ? rs.map(function (r, i) { return v + (rs.length > 1 ? K.sub_(String(i + 1)) : '') + ' = ' + fmt(r); }).join(', ') : 'brak rozwiązań'), 'pole-miedzy-krzywymi', null, { akcja: 'p-przecięcia' });
             } else if (rs.some(function (r) { return toNum(r) > lo.value && toNum(r) < hi.value; })) {
-                line(steps, 'Szukam miejsc zerowych', name(f) + ' = 0\n' + rs.map(function (r) { return v + ' = ' + fmt(r); }).join(', '), 'pole-miedzy-krzywymi');
+                line(steps, 'Szukam miejsc zerowych', name(f) + ' = 0\n' + rs.map(function (r) { return v + ' = ' + fmt(r); }).join(', '), 'pole-miedzy-krzywymi', null, { akcja: 'p-zera' });
             }
             pts = rs.map(function (r) { return { text: fmt(r), value: toNum(r), r: r }; });
         } else {
@@ -1489,31 +1615,134 @@
                 var put = function (e) { return isNumber(e) || name(e) === v ? '' : '  ' + name(e) + at(e); }; // [EN] y = x: wartość już stoi w „x = …”
                 var dTxt = paren(top) + ' − ' + paren(bot);
                 line(steps, 'Sprawdzam, która funkcja jest wyżej' + (pts.length > 2 ? ' na [' + a.text + ', ' + b.text + ']' : ''),
-                    v + ' = ' + (mR ? fmt(mR) : fmtNum(mid)) + ':' + [put(f), put(g)].filter(Boolean).join(',') + '\n' + name(top) + ' ≥ ' + name(bot) + ', więc całkuję: ' + dTxt + (dTxt === show(diff) ? '' : ' = ' + show(diff)), 'pole-miedzy-krzywymi');
+                    v + ' = ' + (mR ? fmt(mR) : fmtNum(mid)) + ':' + [put(f), put(g)].filter(Boolean).join(',') + '\n' + name(top) + ' ≥ ' + name(bot) + ', więc całkuję: ' + dTxt + (dTxt === show(diff) ? '' : ' = ' + show(diff)), 'pole-miedzy-krzywymi', null, { akcja: 'p-wyżej' });
             }
-            else if (!up) line(steps, 'Wykres jest pod osią na [' + a.text + ', ' + b.text + ']', name(f) + ' ≤ 0, więc całkuję: −(' + name(f) + ') = ' + show(cNeg(f)), 'pole-miedzy-krzywymi');
+            else if (!up) line(steps, 'Wykres jest pod osią na [' + a.text + ', ' + b.text + ']', name(f) + ' ≤ 0, więc całkuję: −(' + name(f) + ') = ' + show(cNeg(f)), 'pole-miedzy-krzywymi', null, { akcja: 'p-pod-osią', par: { f: show(f) } });
             var r = integral(d.under ? (up ? f : cNeg(f)) : diff, v, { from: a.text, to: b.text });
             var inner = r.explain.steps.slice(1, -1).filter(function (st) { return st.label !== 'Sprawdzenie'; });
-            line(steps, 'Liczę całkę' + (pts.length > 2 ? ' na [' + a.text + ', ' + b.text + ']' : ''), r.explain.steps[0].math + ' = ' + r.text, 'newton-leibniz');
-            inner.forEach(function (st) { steps.push(st); });
+            line(steps, 'Liczę całkę' + (pts.length > 2 ? ' na [' + a.text + ', ' + b.text + ']' : ''), r.explain.steps[0].math + ' = ' + r.text, 'newton-leibniz', null, { akcja: 'p-całka' });
+            nested(inner).forEach(function (st) { steps.push(st); });
             var ex = r.value != null ? exactNum(r.text) : null;
             if (ex) total = add(total, ex); else exact = false;
             approx += r.value;
             parts.push(r.text);
         }
         var out = exact ? fmt(total) : '≈ ' + fmtNum(approx);
-        if (parts.length > 1) line(steps, 'Dodaję pola kawałków', parts.join(' + ') + ' = ' + out.replace(/^≈ /, ''), 'pole-miedzy-krzywymi');
-        steps.push({ label: 'Wynik', math: 'P = ' + out });
+        if (parts.length > 1) line(steps, 'Dodaję pola kawałków', parts.join(' + ') + ' = ' + out.replace(/^≈ /, ''), 'pole-miedzy-krzywymi', null, { akcja: 'p-dodaję' });
+        steps.push({ label: 'Wynik', math: 'P = ' + out, akcja: 'c-liczba' });
         return K.done('Pole', out, exact ? toNum(total) : approx, steps);
     }
+    // ── Rozwiązanie natywne (js/solution-model.js): plan etapów i opis sposobu; układa je planuj() z js/math-steps.js, jak w algebrze ──
+    // Sposób rozpoznaje pierwsza akcja na wierzchu rachunku (bez odsuwania stałej). `@` w etapie = kroki wewnątrz większego rachunku.
+    /** akcja → [nazwa sposobu, opis, [etap, klucze…]…] */
+    var PLANY = {
+        '': ['Pochodna stałej', 'Wykres stałej to pozioma linia: nic się nie zmienia, więc pochodna jest zerem.', ['Odczytuję funkcję']],
+        'd-wyrazy': ['Wyraz po wyrazie', 'Pochodną sumy liczę po kolei: każdy wyraz osobno, a wyniki zostawiam obok siebie.', ['Liczę pochodną każdego wyrazu']],
+        'd-suma': ['Wyraz po wyrazie', 'Pochodną sumy liczę po kolei: każdy składnik ma własny wzór, a wyniki na końcu dodaję.', ['Rozbijam na składniki'], ['Liczę ich pochodne', '@']],
+        'd-potęga': ['Wzór na potęgę', 'Wystarczy jeden wzór: wykładnik schodzi przed zmienną, a potęga maleje o 1.', ['Stosuję wzór na potęgę']],
+        'd-tablica': ['Tablica pochodnych', 'Ta funkcja ma gotowy wzór w tablicy, więc rachunek jest krótki.', ['Korzystam z tablicy']],
+        'd-iloraz': ['Pochodna ilorazu', 'Funkcja jest ułamkiem, więc osobno liczę pochodną licznika i mianownika, a potem wstawiam je do wzoru na iloraz.',
+            ['Nazywam licznik i mianownik'], ['Liczę ich pochodne', '@'], ['Wstawiam do wzoru', 'd-iloraz-wzór']],
+        'd-iloczyn': ['Pochodna iloczynu', 'Mnożą się dwie funkcje, więc liczę pochodną każdej z nich i łączę je wzorem na iloczyn.',
+            ['Nazywam czynniki'], ['Liczę ich pochodne', '@'], ['Wstawiam do wzoru', 'd-iloczyn-wzór']],
+        'd-złożona': ['Funkcja złożona', 'Jedna funkcja siedzi w drugiej, więc liczę pochodną z zewnątrz i mnożę ją przez pochodną środka.',
+            ['Liczę pochodną z zewnątrz'], ['Liczę pochodną środka', '@'], ['Mnożę obie pochodne', 'd-środek', 'd-razy-stała']],
+        'd-przez-e': ['Zapis przez e', 'Zmienna stoi na dole i w wykładniku, więc nie pasuje ani wzór na potęgę, ani na funkcję wykładniczą. Pomaga zapis przez $e$ i logarytm.',
+            ['Zapisuję potęgę przez e'], ['Liczę pochodną wykładnika', 'd-złożona', '@'], ['Mnożę obie pochodne', 'd-środek', 'd-razy-stała']],
+        'c-stała-sama': ['Całka ze stałej', 'Pod całką stoi sama liczba, więc wystarczy dopisać do niej zmienną.', ['Całkuję stałą']],
+        'c-potęga': ['Wzór na potęgę', 'Odwracam wzór na pochodną potęgi: wykładnik rośnie o 1, a potem przez niego dzielę.', ['Stosuję wzór na potęgę']],
+        'c-tablica': ['Tablica całek', 'Ta funkcja ma gotowy wzór w tablicy całek, więc rachunek jest krótki.', ['Korzystam z tablicy']],
+        'c-suma': ['Wyraz po wyrazie', 'Całkę z sumy rozdzielam na mniejsze całki, bo każdy wyraz osobno ma prosty wzór.', ['Rozdzielam całkę'], ['Całkuję każdy wyraz', '@']],
+        'c-tożsamość': ['Wzór na kwadrat', 'Kwadratu tej funkcji nie ma w tablicy, więc najpierw zamieniam go wzorem na wyrażenie, które umiem scałkować.', ['Zamieniam kwadrat'], ['Całkuję każdą część', 'c-każda-część']],
+        'c-podstawienie': ['Przez podstawienie', function (p) { return p.stała ? 'W środku funkcji stoi dłuższe wyrażenie, więc zastępuję je literą $' + p.t + '$ i zostaje całka z tablicy.' : 'Pod całką widać wyrażenie i jego pochodną, więc zastępuję je literą $' + p.t + '$ i zostaje prosta całka.'; },
+            ['Wybieram podstawienie'], [function (p) { return 'Całkuję po ' + p.t; }, '@'], [function (p) { return 'Wracam do ' + p.v; }, 'c-wracam']],
+        'c-części': ['Przez części', function (p) { return p.log ? 'Całki z logarytmu lub funkcji odwrotnej nie odczytam z tablicy, ale jej pochodna jest prosta. Wzór na części zamienia trudną całkę na łatwiejszą.'
+            : 'Pod całką mnożą się dwie różne funkcje. Wzór na części zamienia tę całkę na łatwiejszą, z niższą potęgą.'; },
+            [function (p) { return 'Wybieram ' + p.U + ' i d' + p.V; }], ['Wstawiam do wzoru', 'c-części-wzór'], ['Liczę pozostałą całkę', '@']],
+        'c-cykl-1': ['Dwa razy przez części', 'Po dwóch całkowaniach przez części wraca ta sama całka. Traktuję ją wtedy jak niewiadomą w równaniu.',
+            ['Całkuję przez części'], ['Całkuję drugi raz', 'c-cykl-2'], ['Wyliczam całkę z równania', 'c-cykl-równanie']],
+        'c-gotowy-wzór': ['Gotowy wzór', 'Najkrótsza droga: odczytuję $a$ i $b$ i wstawiam je do gotowego wzoru. Warto go znać do sprawdzenia rachunku.', ['Wstawiam do wzoru']],
+        'c-mianownik': ['Ułamki proste', 'Mianownik rozkłada się na dwa nawiasy, więc zamieniam ułamek na sumę dwóch prostszych. Każdy z nich daje logarytm.',
+            ['Rozkładam mianownik'], ['Szukam ułamków prostych', 'c-ułamki'], ['Całkuję ułamki', 'c-logarytmy', '@']],
+        'c-dzielę': ['Najpierw dzielenie', 'Licznik ma stopień nie mniejszy niż mianownik, więc najpierw dzielę wielomiany, a potem całkuję prostsze kawałki.',
+            ['Dzielę wielomiany'], ['Zajmuję się resztą', 'c-mianownik', 'c-ułamki', 'c-kwadrat', 'c-rozdzielam', 'c-dopełniam', 'c-arctg'], [function (p) { return p.reszta ? 'Całkuję pozostałe wyrazy' : 'Całkuję wielomian'; }, '@']],
+        'c-kwadrat': ['Mianownik jest kwadratem', 'Mianownik to kwadrat jednego nawiasu, więc wystarczy wzór na potęgę i ewentualnie logarytm.', ['Zapisuję mianownik jako kwadrat'], ['Całkuję ułamki', 'c-całkuję-kwadrat']],
+        'c-arctg': ['Wzór z arcus tangensem', 'Mianownik nigdy nie jest zerem i nie da się go rozłożyć, więc prowadzę całkę do wzoru z arcus tangensem.', ['Dopasowuję mianownik'], ['Korzystam z tablicy', 'c-arctg', 'c-ln-mianownik']],
+        'c-wymnażam': ['Najpierw wymnożenie', 'Iloczynu nawiasów nie ma w tablicy, ale po wymnożeniu zostają zwykłe potęgi.', ['Wymnażam nawiasy'], ['Całkuję każdy wyraz', '@']],
+        'c-dzielę-wyrazy': ['Najpierw dzielenie', 'W mianowniku stoi jeden wyraz, więc rozbijam ułamek na kilka prostych potęg.', ['Dzielę licznik'], ['Całkuję każdy wyraz', '@']],
+        'pole': ['Pole z całki', 'Szukam, między którymi punktami leży obszar, i całkuję różnicę: wyższa funkcja minus niższa.',
+            ['Szukam granic obszaru'], ['Sprawdzam, co jest wyżej', 'p-wyżej', 'p-pod-osią'], ['Liczę pole', 'p-całka']],
+        'styczna': ['Wzór na styczną', 'Styczna przechodzi przez punkt wykresu i ma tam nachylenie równe pochodnej. Liczę więc wartość funkcji i wartość pochodnej.',
+            ['Liczę pochodną'], ['Liczę wartość i nachylenie', 's-wartość'], ['Wstawiam do wzoru stycznej', 's-wzór']]
+    };
+    PLANY['c-dopełniam'] = PLANY['c-rozdzielam'] = PLANY['c-arctg'];
+    // [EN] całka oznaczona: nazwa drogi do funkcji pierwotnej w opisie
+    var DROGA = { 'c-podstawienie': ' przez podstawienie', 'c-części': ' całkując przez części', 'c-cykl-1': ' całkując dwa razy przez części', 'c-mianownik': ' rozkładając ułamek na prostsze', 'c-suma': ' całkując wyraz po wyrazie' };
+    var WYNIK = ['c-sprawdzenie', 'c-wynik', 'd-wynik', 'c-liczba', 'p-dodaję'];
+    /** @param {any[]} steps @param {string} title @param {number} order @param {string} v zmienna zadania @returns {any[]} [nazwa, opis, etapy…] */
+    function planFor(steps, title, order, v) {
+        var skip = ['d-funkcja', 'd-stała', 'c-zadanie', 'c-stała-przed'];
+        var main = steps.filter(function (st) { return !st.sub && st.klucz !== '@' && skip.indexOf(st.akcja) < 0 && WYNIK.indexOf(st.akcja) < 0; })[0] || {};
+        var key = main.klucz === 'c-mianownik' ? 'c-mianownik' : PLANY[main.akcja] ? main.akcja : '', par = main.par || {}, base = PLANY[key];
+        var txt = function (x) { return typeof x === 'function' ? x(par) : x; };
+        if (title === 'Pole') return PLANY.pole;
+        if (title === 'Styczna') return PLANY.styczna;
+        if (title === 'Całka oznaczona') return ['Funkcja pierwotna i granice', 'Najpierw szukam funkcji pierwotnej' + (DROGA[key] || '') + ', a potem odejmuję jej wartości na końcach przedziału.',
+            ['Szukam funkcji pierwotnej'], ['Sprawdzam ją', 'c-sprawdzenie'], ['Wstawiam granice', 'c-granice']];
+        var point = title === 'Pochodna w punkcie', put = ['Wstawiam punkt', 'd-punkt'];
+        if (order > 1) return ['Pochodna po pochodnej', 'Liczę pochodną, potem pochodną z tego, co wyszło, i tak dalej, aż do szukanego rzędu.', ['Liczę pierwszą pochodną']]
+            .concat(order === 2 ? [['Liczę drugą pochodną', '#2']] : point ? [['Liczę kolejne pochodne', '#2']] : [[order === 3 ? 'Liczę drugą pochodną' : 'Liczę kolejne pochodne', '#2'], ['Liczę ostatnią pochodną', '#3', '#n']], point ? [put] : []);
+        if (point) return [base[0], 'Najpierw liczę pochodną dla dowolnego $' + v + '$, a dopiero potem wstawiam podaną liczbę.', ['Liczę pochodną'], put];
+        return [base[0], txt(base[1])].concat(base.slice(2).map(function (d) { return [txt(d[0])].concat(d.slice(1)); }));
+    }
+    /** @param {any} res wynik silnika @param {string} raw treść zadania (sposób „Z definicji” czyta ją sam) @param {number} order rząd pochodnej @param {string} v zmienna zadania */
+    function nativeSolution(res, raw, order, v) {
+        var need = function (g, file) { return (_G && _G[g]) || (typeof require === 'function' && require(file)); };
+        var W = need('MATM0_WHY', './step-why.js'), M = need('MATM0_SOLUTION', './solution-model.js'), N = need('MATM0_METHODS', './solve-methods.js');
+        if (!W || !W.describe || !M) return undefined;
+        var ex = res.explain, many = ex.methods && ex.methods.length ? ex.methods : [{ steps: ex.steps }];
+        var sposoby = many.map(function (m, i) {
+            var def = planFor(m.steps, ex.title, order, v);
+            var body = K.planuj(M, def.slice(2), [{ nazwa: '', kroki: K.nativeItems(m.steps, ex.title, def.slice(2), W) }], 'Odczytuję zadanie', function (kroki) {
+                var n = kroki.length, from = n - 1;
+                if (ex.title !== 'Całka oznaczona') while (from > 1 && WYNIK.indexOf(kroki[from - 1].akcja) >= 0) from--;
+                return { from: from, nazwa: kroki[from].akcja === 'c-sprawdzenie' ? 'Sprawdzam wynik' : 'Zapisuję wynik' };
+            });
+            var znane = []; // [EN] ta sama przestroga raz na sposób, nie przy każdym kolejnym iloczynie
+            (function raz(list) { list.forEach(function (k) {
+                var head = k.błąd && k.błąd.split('.')[0];
+                if (head && znane.indexOf(head) >= 0) delete k.błąd; else if (head) znane.push(head);
+                if (k.zmiana && k.zmiana.jak) raz(k.zmiana.jak);
+            }); })(M.flattenVariant(body.elementy));
+            return Object.assign({ id: 'rachunek-' + (i + 1), nazwa: m.label || def[0], opis: def[1], rodzaj: /^Całka|^Pole/.test(ex.title) ? 'studia' : 'szkoła', plan: body.plan, elementy: body.elementy, ściąga: [], zapis: [] },
+                many.length > 1 && !i ? { polecany: true } : {});
+        });
+        /** @type {any} */
+        var sol = { zadanie: { zapis: String(ex.steps[0].math) }, wynik: { zapis: String(res.text) }, tytuł: ex.title, sposoby: sposoby };
+        if (typeof res.value === 'number' && !isNaN(res.value)) sol.przybliżenie = res.value;
+        return N && N.mergeNative ? N.mergeNative(sol, { zadanie: raw, tytuł: ex.title }) : sol;
+    }
+
     function exactNum(t) { try { var e = fromAst(K.parse(t)); return isNumber(e) ? numberOf(e) : null; } catch (x) { return null; } }
     function fmtNum(x) { return String(Math.round(x * 1000) / 1000).replace('.', ',').replace('-', '−'); }
-    function run(d) {
+    // [EN] d: zadanie z detect(); raw: jego treść. Rozwiązanie natywne liczy się leniwie, dopiero przy otwarciu kroków
+    function run(d, raw) {
+        var res = solve(d), made = false, sol, v = _var;
+        if (res && res.explain && raw) Object.defineProperty(res.explain, 'solution', { configurable: true, get: function () {
+            if (!made) { made = true; sol = nativeSolution(res, raw, d.kind === 'd' ? d.order || 1 : 1, v); }
+            return sol;
+        } });
+        return res;
+    }
+    function solve(d) {
         if (d.kind === 'p') return area(d);
         var e = fromAst(K.parse(d.src));
         var v = pickVar(e, d.v);
-        if (d.kind === 't') return tangent(e, v, d.at);
-        return d.kind === 'd' ? derivative(e, v, d) : integral(e, v, d);
+        _task = Object.keys(varsIn(e, {}));
+        try {
+            if (d.kind === 't') return tangent(e, v, d.at);
+            return d.kind === 'd' ? derivative(e, v, d) : integral(e, v, d);
+        } finally { _task = []; }
     }
 
     var API = {

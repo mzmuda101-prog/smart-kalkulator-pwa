@@ -72,6 +72,7 @@ function createDeps(ctx) {
         extra = extra || {};
         return {
             firstUnitWins: !!extra.firstUnitWins,
+            notepad: !!extra.notepad,
             keepWorkCurrency: !!extra.keepWorkCurrency,
             fxRates: ctx.fxRates || {},
             fxReady: !!ctx.fxReady,
@@ -94,6 +95,8 @@ function createDeps(ctx) {
     }
 
     function evalCalc(raw, extra) {
+        var longRes = _PARSER.evaluateLong(raw); // jak w app.js: setki cyfr ze zmiennej, przed wzorcami
+        if (longRes) return makeVal(longRes);
         var original = _PARSER.dropEmptyListSlots(String(raw || '').trim());
         var isPlainNum = original && _CALC_PLAIN_NUM_RE.test(original);
         var stepsApi = !isPlainNum ? _STEPS : null;

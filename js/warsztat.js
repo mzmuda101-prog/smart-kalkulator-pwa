@@ -33,8 +33,8 @@
     /** @type {Record<string, string>} */
     var NP_WS_LABELS = {
         wsAreaResult: 'Pole netto', wsCovResult: 'Pokrycie', wsVolResult: 'Objętość',
-        wsGridResult: 'Siatka', wsSlResult: 'Nachylenie', wsPyResult: 'Piramida',
-        wsFovResult: 'FOV', wsFovNeedResult: 'FOV potrzebny', wsElResult: 'Przewód',
+        wsGridResult: 'Siatka', wsSlResult: 'Nachylenie', wsPyResult: 'Pitagoras',
+        wsFovResult: 'FOV', wsFovNeedResult: 'FOV potrzebny', wsElResult: 'Prawo Ohma',
         wsEnResult: 'Energia', wsVdResult: 'Spadek napięcia', wsConvResult: 'Konwersja',
     };
 
@@ -569,6 +569,10 @@
                 else { H = v; ang = Math.atan2(H, L); pct = H / L * 100; }
 
                 var angDeg = ang * 180 / Math.PI;
+                if (Math.abs(Math.cos(ang)) < 1e-9) { // tan(90°) nie istnieje: pion nie ma spadku w % ani długości w poziomie
+                    setWsResult(el, 'Kąt: ' + wsNum(angDeg) + ' °\nSpadek: pionowo', true);
+                    return;
+                }
                 var skos = Math.sqrt(L * L + H * H);
                 var lines = [];
                 lines.push('Spadek: ' + wsNum(pct) + ' %');
@@ -802,7 +806,11 @@
             bindToggle('#wsVdMatToggle', 'data-vdmat', function (v) { wsState.vdMat = v; renderVd(); });
             bindToggle('#wsVdPhaseToggle', 'data-vdphase', function (v) {
                 wsState.vdPhase = v;
-                var volt = $input('#wsVdVoltage'); if (volt) volt.value = v === '3' ? '400' : '230';
+                var volt = $input('#wsVdVoltage');
+                if (volt && (!volt.value.trim() || (!volt.dataset.userEdited && /^(?:230|400)$/.test(volt.value.trim())))) { // własne napięcie zostaje
+                    volt.value = v === '3' ? '400' : '230';
+                    delete volt.dataset.userEdited;
+                }
                 renderVd();
             });
             bindToggle('#wsConvCatToggle', 'data-convcat', function (v) { wsState.convCat = v; populateConvSelects(); renderConv(); });
@@ -813,7 +821,7 @@
             panel.addEventListener('input', function (e) {
                 var t = /** @type {HTMLElement | null} */ (e.target);
                 if (!t || !t.matches('input')) return;
-                if (t.id === 'wsCovUnit' && e.isTrusted) t.dataset.userEdited = '1';
+                if ((t.id === 'wsCovUnit' || t.id === 'wsVdVoltage') && e.isTrusted) t.dataset.userEdited = '1';
                 renderAll();
             });
             panel.addEventListener('change', function (e) {
@@ -922,6 +930,51 @@
             renderAll();
         }
 
+        /* ── Stan pól do zapisu sesji (K15, app.js) ── */
+        /** Pola z id, bez wyszukiwarki. @returns {(HTMLInputElement | HTMLSelectElement)[]} */
+        function stateFields() {
+            return Array.from(document.querySelectorAll('#panel-warsztat input[id]:not([type="search"]), #panel-warsztat select[id]'));
+        }
+        /** Przełączniki (jednostka, kształt, tryb): przyciski w kontenerze z id. @returns {HTMLElement[]} */
+        function stateToggles() {
+            return Array.from(document.querySelectorAll('#panel-warsztat .unit-toggle[id], #panel-warsztat .axis-toggle[id], #panel-warsztat .mode-toggle[id]'));
+        }
+        /** Przelicznik poznajemy po pierwszym polu, bo <details> nie mają id. @param {Element} d */
+        function toolKey(d) { var f = d.querySelector('input[id]'); return f ? f.id : ''; }
+
+        /** Przed init() listy jednostek są puste, więc nie ma czego zapisywać. */
+        function getState() {
+            if (!_initialized) return null;
+            /** @type {{ f: Record<string, string | boolean>, t: Record<string, number>, open: string[] }} */
+            var s = { f: {}, t: {}, open: [] };
+            stateFields().forEach(function (el) { s.f[el.id] = el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value; });
+            stateToggles().forEach(function (box) { s.t[box.id] = Array.from(box.querySelectorAll('button')).findIndex(function (b) { return b.classList.contains('active'); }); });
+            document.querySelectorAll('#panel-warsztat details[open]').forEach(function (d) { s.open.push(toolKey(d)); });
+            return s;
+        }
+        /** Po init(). Dane pochodzą z localStorage: nieznane albo złe wartości są pomijane. @param {any} s */
+        function setState(s) {
+            if (!s || typeof s !== 'object') return;
+            var f = s.f || {}, t = s.t || {}, open = Array.isArray(s.open) ? s.open : [];
+            // najpierw przełączniki: zmieniają listy jednostek i domyślne napięcie, a wpisane wartości mają wygrać
+            stateToggles().forEach(function (box) {
+                var i = t[box.id], btn = Number.isInteger(i) && box.querySelectorAll('button')[i];
+                if (btn && !btn.classList.contains('active')) btn.click();
+            });
+            stateFields().forEach(function (el) {
+                var v = f[el.id];
+                if (el instanceof HTMLInputElement && el.type === 'checkbox') { if (typeof v === 'boolean') el.checked = v; return; }
+                if (typeof v !== 'string') return;
+                var before = el.value;
+                el.value = v.slice(0, 200);
+                if (!el.value && (v || el instanceof HTMLSelectElement)) el.value = before; // np. litery w polu liczbowym albo jednostka spoza listy
+            });
+            document.querySelectorAll('#panel-warsztat details').forEach(function (d) {
+                if (open.indexOf(toolKey(d)) !== -1) /** @type {HTMLDetailsElement} */ (d).open = true;
+            });
+            if (engLength) engLength.dispatchEvent(new Event('input', { bubbles: true })); // przelicza Kreator i wszystkie wyniki
+        }
+
         // Wiązania niezależne od opóźnionego init() (tak samo jak wcześniej w app.js)
         bindKreatorEvents();
         bindWarsztatSelectOnFocus();
@@ -930,6 +983,8 @@
         return {
             init: init,
             filter: filterWarsztat,
+            getState: getState,
+            setState: setState,
             updateKreatorModeUI: updateKreatorModeUI,
             updateKreatorPreview: updateKreatorPreview,
             generateCommandFromForm: generateCommandFromForm,

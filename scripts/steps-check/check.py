@@ -279,6 +279,8 @@ def to_expr(tex: str, var: Symbol, extra: dict) -> Expr:
         raise Skip("słowa")
     if re.search(r"(?<![a-zA-Z\\])f\s*(?:\^\{[^}]*\})?\s*(?:\\left)?\(", t) and str(var) != "f":
         raise Skip("f(a)")  # wartość funkcji (też f′(a), f⁽⁴⁾(a)) w punkcie, nie iloczyn f·(…): f(0) czytane jako f·0 = 0 dawało fałsz
+    if re.search(r"(?<![a-zA-Z\\])g\s*(?:\^\{[^}]*\})?\s*\\left\((?:0|u)\\right\)", t):
+        raise Skip("f(a)")  # g(0), g′(0), g(u): funkcja pomocnicza w Taylorze (podstawienie u = x²)
     def periodic(m):  # 0{,}1(6) → (16 − 1)/90: ułamek okresowy (okres w nawiasie to nie mnożenie)
         i, a, p = m.group(1), m.group(2), m.group(3)
         return "(%d/%d)" % (int(i + a + p) - int(i + a), 10 ** (len(a) + len(p)) - 10 ** len(a))
@@ -425,6 +427,8 @@ def same(a: Expr, b: Expr, var: Symbol, ctx) -> bool | None:
     if a.has(Integral) and not all(i.limits and len(i.limits[0]) == 3 for i in a.atoms(Integral)) or \
        b.has(Integral) and not all(i.limits and len(i.limits[0]) == 3 for i in b.atoms(Integral)):
         a, b = diff(a.doit(), var), diff(b.doit(), var)  # ∫ … dx = F: pochodne muszą się zgadzać
+    if not ctx.get("complex"):  # x rzeczywiste: |eˣ| SymPy zapisuje jako e^re(x), a pochodna re(x) wpada w nieskończoną rekurencję
+        a, b = (e.subs({sym_re(var): var, sym_im(var): 0}) if e.has(sym_re, sym_im) else e for e in (a, b))
     a, b = value(a.doit(), var), value(b.doit(), var)
     if a.has(oo, -oo, zoo) or b.has(oo, -oo, zoo):
         return a == b

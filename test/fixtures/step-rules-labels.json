@@ -19,18 +19,22 @@
     "Lewe strony są proporcjonalne",
     "Prawe strony też — to jedno równanie"
   ],
-  "^(Liczę W[a-z] i W[a-z]|Dzielę przez W)$ → cramer": [
+  "^(Liczę W[a-z][₀-₉]* i W[a-z][₀-₉]*|Dzielę przez W)$ → cramer": [
     "Dzielę przez W",
-    "Liczę Wx i Wy"
+    "Liczę Wx i Wx₁",
+    "Liczę Wx i Wy",
+    "Liczę Wx₁ i Wx₂"
   ],
   "^(Liczę q|Zapisuję postać kanoniczną)$ → wierzcholek": [
     "Zapisuję postać kanoniczną"
   ],
-  "^(Mnożę (pierwsze|drugie) przez .+|Wstawiam [a-z] = \\S+ do (pierwszego|drugiego) równania)$ → uklad-przeciwne": [
+  "^(Mnożę (pierwsze|drugie) przez .+|Wstawiam [a-z][₀-₉]* = \\S+ do (pierwszego|drugiego) równania)$ → uklad-przeciwne": [
     "Mnożę drugie przez #",
     "Mnożę pierwsze przez #",
     "Mnożę pierwsze przez #, drugie przez #",
-    "Wstawiam v = # do pierwszego równania"
+    "Wstawiam v = # do drugiego równania",
+    "Wstawiam v = # do pierwszego równania",
+    "Wstawiam v₁ = # do pierwszego równania"
   ],
   "^(Mnożę ułamek przez liczbę|Liczę procent z liczby)$ → procent-z-liczby": [
     "Liczę procent z liczby",
@@ -48,6 +52,14 @@
     "Dodaję liczniki",
     "Odejmuję liczniki"
   ],
+  "^(Odejmuję|Dodaję) .+ (od|do) obu stron: zostało zdanie (fałszywe|prawdziwe)$|^Rozwiązuję równanie liniowe$ → obie-strony": [
+    "Dodaję #v do obu stron: zostało zdanie fałszywe",
+    "Odejmuję #v od obu stron: zostało zdanie fałszywe",
+    "Odejmuję #v od obu stron: zostało zdanie prawdziwe",
+    "Odejmuję v od obu stron: zostało zdanie fałszywe",
+    "Odejmuję v od obu stron: zostało zdanie prawdziwe",
+    "Rozwiązuję równanie liniowe"
+  ],
   "^(Odkładam minus|Dzielę przez kolejne liczby pierwsze|Zbieram czynniki pierwsze)$ → czynniki-pierwsze": [
     "Dzielę przez kolejne liczby pierwsze",
     "Odkładam minus",
@@ -62,9 +74,17 @@
     "Wniosek o zbieżności"
   ],
   "^(Podstawienie: [a-z] = .+|Wracam do zmiennej [a-z])$ → podstawienie-w-calce": [
+    "Podstawienie: u = v + #",
+    "Podstawienie: u = v^v",
+    "Podstawienie: u = v²",
+    "Podstawienie: u = v² + #",
     "Podstawienie: v = #v",
     "Podstawienie: v = #v + #",
+    "Podstawienie: v = sin(…) + #",
+    "Podstawienie: v = v^v",
     "Podstawienie: v = v²",
+    "Podstawienie: v = v² + #",
+    "Podstawienie: v = v³",
     "Wracam do zmiennej v"
   ],
   "^(Redukuję|Porządkuję i redukuję) wyrazy podobne$ → wyrazy-podobne": [
@@ -101,10 +121,13 @@
     "Podstawiamy v → ∞",
     "Wyrazy z v w mianowniku dążą do #"
   ],
-  "^(Wyznaczam [a-z] z (pierwszego|drugiego) równania|Wstawiam [a-z] = \\S+)$ → uklad-podstawianie": [
+  "^(Wyznaczam [a-z][₀-₉]* z (pierwszego|drugiego) równania|Wstawiam [a-z][₀-₉]* = \\S+)$ → uklad-podstawianie": [
     "Wstawiam v = #",
+    "Wstawiam v₁ = #",
     "Wyznaczam v z drugiego równania",
-    "Wyznaczam v z pierwszego równania"
+    "Wyznaczam v z pierwszego równania",
+    "Wyznaczam v₁ z pierwszego równania",
+    "Wyznaczam v₂ z pierwszego równania"
   ],
   "^(Wyznaczam aₙ₊₁|Badam znak różnicy|Wniosek o monotoniczności)$ → monotonicznosc-ciagu": [
     "Badam znak różnicy",
@@ -186,6 +209,9 @@
   "^Liczymy osobno granicę wyrażenia pod logarytmem$ → ciaglosc-logarytmu": [
     "Liczymy osobno granicę wyrażenia pod logarytmem"
   ],
+  "^Liczę obie strony$ → kolejnosc-dzialan": [
+    "Liczę obie strony"
+  ],
   "^Liczę pierwiastek z delty (w liczniku|w mianowniku)$ → delta": [
     "Liczę pierwiastek z delty w liczniku",
     "Liczę pierwiastek z delty w mianowniku"
@@ -220,6 +246,9 @@
   "^Permutacje$ → permutacje": [
     "Permutacje"
   ],
+  "^Pierwiastek nie jest ujemny$ → rownanie-z-pierwiastkiem": [
+    "Pierwiastek nie jest ujemny"
+  ],
   "^Pierwiastkuję obie strony → pierwiastkowanie-obu-stron": [
     "Pierwiastkuję obie strony (…)"
   ],
@@ -227,6 +256,7 @@
     "Pilnujemy znaku dla v → −∞"
   ],
   "^Podstawiamy [a-z] =  → granica-ciaglosc": [
+    "Podstawiamy u = #",
     "Podstawiamy v = #"
   ],
   "^Porządkuję równania$ → przenoszenie": [
@@ -235,11 +265,12 @@
   "^Porównuję argumenty logarytmów$ → rownosc-logarytmow": [
     "Porównuję argumenty logarytmów"
   ],
-  "^Przenoszę ([a-z] na lewo(, liczby na prawo)?|liczby na prawo|liczbę na prawo|wszystko na lewą stronę)$ → przenoszenie": [
+  "^Przenoszę ([a-z][₀-₉ₙₖᵢⱼ]* na lewo(, liczby na prawo)?|liczby na prawo|liczbę na prawo|wszystko na lewą stronę)$ → przenoszenie": [
     "Przenoszę liczby na prawo",
     "Przenoszę liczbę na prawo",
     "Przenoszę v na lewo",
     "Przenoszę v na lewo, liczby na prawo",
+    "Przenoszę v₁ na lewo, liczby na prawo",
     "Przenoszę wszystko na lewą stronę"
   ],
   "^Przenoszę cosinus na prawo$ → przenoszenie": [
@@ -250,6 +281,9 @@
   ],
   "^Redukujemy wyrazy podobne w (liczniku|mianowniku)$ → wyrazy-podobne": [
     "Redukujemy wyrazy podobne w mianowniku"
+  ],
+  "^Rozkładam mianownik$ → skladanie-rozkladu": [
+    "Rozkładam mianownik"
   ],
   "^Rozkładam na czynniki pierwsze$ → nwd-nww": [
     "Rozkładam na czynniki pierwsze"
@@ -269,9 +303,14 @@
   "^Rozwiązuję podwójną nierówność$ → wartosc-bezwzgledna": [
     "Rozwiązuję podwójną nierówność"
   ],
-  "^Skracam (ułamek|\\(.+\\))$ → skracanie-ulamka": [
+  "^Różniczkuję wynik$ → sprawdzenie-calki": [
+    "Różniczkuję wynik"
+  ],
+  "^Skracam (ułamek|\\(.+\\)[⁰¹²³⁴⁵⁶⁷⁸⁹]*|[a-z][₀-₉ₙₖᵢⱼ]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*)$ → skracanie-ulamka": [
     "Skracam (…)",
-    "Skracam ułamek"
+    "Skracam (…)²",
+    "Skracam ułamek",
+    "Skracam v"
   ],
   "^Skracam przez (sin|cos)\\( → skracanie-ulamka": [
     "Skracam przez cos(…)",
@@ -282,7 +321,9 @@
     "Skracamy (…)²"
   ],
   "^Składam całość( w (liczniku|mianowniku))?$ → postac-iloczynowa": [
-    "Składam całość"
+    "Składam całość",
+    "Składam całość w liczniku",
+    "Składam całość w mianowniku"
   ],
   "^Składam całość( w (liczniku|mianowniku))?$ → skladanie-rozkladu": [
     "Składam całość",
@@ -328,7 +369,7 @@
   "^Wyznaczam miejsca zerowe$ → iloczyn-rowny-zero": [
     "Wyznaczam miejsca zerowe"
   ],
-  "^Wyłączam [a-z] przed nawias$ → wylaczanie-przed-nawias": [
+  "^Wyłączam [a-z][₀-₉ₙₖᵢⱼ]* przed nawias$ → wylaczanie-przed-nawias": [
     "Wyłączam v przed nawias"
   ],
   "^Wyłączam wspólny czynnik przed nawias$ → wylaczanie-przed-nawias": [
