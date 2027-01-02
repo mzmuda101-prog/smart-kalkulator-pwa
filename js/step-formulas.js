@@ -365,12 +365,13 @@
         },
         'pochodna-zlozona': {
             name: 'Pochodna funkcji złożonej',
-            tex: '\\left(f(g(x))\\right)^{\\prime}=f^{\\prime}(g(x))\\cdot g^{\\prime}(x)',
-            why: 'W środku funkcji siedzi inne wyrażenie, np. $\\sin\\left(x^{2}\\right)$. Liczymy pochodną zewnętrznej (środek bez zmian) i mnożymy przez pochodną środka.',
+            tex: '\\left(f(t)\\right)^{\\prime}=f^{\\prime}(t)\\cdot t^{\\prime}',
+            why: 'W środku funkcji $f$ siedzi inne wyrażenie, np. $\\sin\\left(x^{2}\\right)$. Nazywamy je $t$. Liczymy pochodną zewnętrznej, czyli $f^{\\prime}(t)$ (środek bez zmian), i mnożymy przez pochodną środka $t^{\\prime}$.',
             level: 'Studia: analiza matematyczna (w liceum zwykle poza programem)',
             more: [
                 'Najczęstszy błąd: zapomnieć o pochodnej środka. $\\left(\\sin\\left(x^{2}\\right)\\right)^{\\prime}=\\cos\\left(x^{2}\\right)\\cdot 2x$, a nie samo $\\cos\\left(x^{2}\\right)$.',
                 'Tak samo z potęgą nawiasu: $\\left((3x+1)^{5}\\right)^{\\prime}=5(3x+1)^{4}\\cdot 3$.',
+                'W podręcznikach środek bywa zapisany jako $g(x)$ zamiast $t$: $\\left(f(g(x))\\right)^{\\prime}=f^{\\prime}(g(x))\\cdot g^{\\prime}(x)$. To ten sam wzór.',
             ],
         },
         'tablica-pochodnych': {
@@ -428,12 +429,11 @@
         },
         'calka-cykliczna': {
             name: 'Całka, która wraca (cykliczna)',
-            tex: 'I=\\int e^{ax}\\sin bx\\,dx=\\frac{e^{ax}\\left(a\\sin bx-b\\cos bx\\right)}{a^{2}+b^{2}}+C',
+            tex: 'I=\\int e^{ax}\\sin bx\\,dx=\\frac{e^{ax}\\left(a\\sin bx-b\\cos bx\\right)}{a^{2}+b^{2}}+C,\\quad I=\\int e^{ax}\\cos bx\\,dx=\\frac{e^{ax}\\left(a\\cos bx+b\\sin bx\\right)}{a^{2}+b^{2}}+C',
             why: 'Po dwóch całkowaniach przez części wraca ta sama całka $I$. Zamiast liczyć dalej, traktujemy $I$ jak niewiadomą w równaniu i ją wyliczamy.',
             level: 'Studia: analiza matematyczna',
             more: [
                 'Pochodne $e^{ax}$, $\\sin bx$ i $\\cos bx$ nie znikają, tylko krążą: sinus przechodzi w cosinus, cosinus w minus sinus. Dlatego po dwóch krokach widać znowu $\\int e^{ax}\\sin bx\\,dx$.',
-                'Dla cosinusa: $\\int e^{ax}\\cos bx\\,dx=\\frac{e^{ax}\\left(a\\cos bx+b\\sin bx\\right)}{a^{2}+b^{2}}+C$.',
                 'Przykład: dla $a=b=1$ wychodzi $\\int e^{x}\\sin x\\,dx=\\frac{e^{x}\\left(\\sin x-\\cos x\\right)}{2}+C$.',
                 'W obu całkowaniach przez części za $dv$ bierzemy to samo, np. $e^{ax}\\,dx$. Zmiana wyboru w drugim kroku cofa pierwszy i wychodzi $I=I$.',
             ],
@@ -1312,8 +1312,8 @@
         },
         'skracanie-czynnika-w-granicy': {
             name: 'Skracanie czynnika w granicy',
-            tex: '\\lim_{x\\to a}\\frac{(x-a)\\,g(x)}{(x-a)\\,h(x)}=\\lim_{x\\to a}\\frac{g(x)}{h(x)}',
-            why: 'Wspólny nawias w liczniku i mianowniku skracamy. W granicy wolno, bo $x$ tylko zbliża się do $a$ i go nie osiąga, więc $x-a$ nie jest zerem.',
+            tex: '\\lim_{x\\to a}\\frac{c(x)\\,g(x)}{c(x)\\,h(x)}=\\lim_{x\\to a}\\frac{g(x)}{h(x)}',
+            why: 'Wspólny czynnik $c(x)$ w liczniku i mianowniku, np. nawias $x-a$, skracamy. W granicy wolno, bo $x$ tylko zbliża się do $a$ i go nie osiąga, więc $c(x)$ nie jest zerem.',
             level: 'Liceum (rozszerzenie) i studia: granice funkcji',
             more: [
                 'Przykład: przy $x\\to 4$ mamy $\\frac{x^{2}-6x+8}{3x^{2}-10x-8}=\\frac{(x-4)(x-2)}{(x-4)(3x+2)}=\\frac{x-2}{3x+2}\\to\\frac{2}{14}=\\frac{1}{7}$.',
@@ -1519,7 +1519,7 @@
         },
         'ulamki-proste': {
             name: 'Rozkład na ułamki proste',
-            tex: '\\frac{px+q}{(x-a)(x-b)}=\\frac{A}{x-a}+\\frac{B}{x-b},\\qquad \\int\\frac{c}{x-a}\\,dx=c\\ln|x-a|',
+            tex: '\\frac{px+q}{(x-a)(x-b)}=\\frac{A}{x-a}+\\frac{B}{x-b},\\qquad \\int\\frac{A}{x-a}\\,dx=A\\ln|x-a|',
             why: 'Ułamek z rozłożonym mianownikiem zapisujemy jako sumę prostych ułamków. Każdy prosty ułamek całkujemy osobno i daje logarytm. Liczby $A$ i $B$ wyznaczamy, wstawiając miejsca zerowe mianownika.',
             level: 'Liceum (rozszerzenie) i studia: całki',
             more: [
@@ -3073,7 +3073,7 @@
     // Krok, który sam ustawił `formula` (z kolorem ⟦…⟧ w miejscu użycia), ma pierwszeństwo przed tabelą.
     // Hasło musi być prawdziwe dla każdej etykiety, którą łapie wzorzec. `here` (opcjonalne) = funkcja od kroku,
     // `when` (opcjonalne) = warunek na krok, gdy sama etykieta nie wystarcza. Dymek z tabeli dostaje `fromRule: true`.
-    /** @typedef {{label: string, math: string, formula?: {id: string, here?: string, fromRule?: boolean}}} Step */
+    /** @typedef {{label: string, math: string, formula?: {id: string, here?: string, fromRule?: boolean, litery?: Record<string, string>}}} Step */
     /** @type {Array<{re: RegExp, id: string, here?: (step: Step) => string, when?: (step: Step) => boolean}>} */
     const STEP_RULES = [
         { re: /^Liczę pierwiastek z delty$/, id: 'delta' },
@@ -3120,7 +3120,7 @@
         // wstawiają granice c/nᵏ → 0 i nᵏ → +∞; „Podstawiamy x = a” to inny fakt (ciągłość), więc osobne hasło.
         { re: /^(Wyłączamy .+ przed nawias|Skracamy .+)$/, id: 'granica-najwyzsza-potega', when: atInf }, // [EN] w ±∞; „Skracamy (x − a)” z punktu niżej
         { re: /^Wyłączamy potęgę z każdego wyrazu$/, id: 'granica-najwyzsza-potega' }, // [EN] podkrok przeniesiony z ↳ w js/step-focus.js
-        { re: /^Skracamy \(.+\)[²³⁴⁵⁶⁷⁸⁹]?$/, id: 'skracanie-czynnika-w-granicy', when: s => !atInf(s), here: s => 'czynnik = ' + s.label.replace(/^Skracamy /, '') },
+        { re: /^Skracamy \(.+\)[²³⁴⁵⁶⁷⁸⁹]?$/, id: 'skracanie-czynnika-w-granicy', when: s => !atInf(s), here: s => 'c(' + (/lim\(([a-z])→/.exec(s.math) || ['', 'x'])[1] + ') = ' + s.label.replace(/^Skracamy /, '').replace(/^\((.*)\)$|^\(([a-z])\)/, '$1$2') },
         { re: /^Zamieniam ułamek dziesiętny na zwykły$/, id: 'ulamek-dziesietny' },
         { re: /^(Wyznaczam aₙ₊₁|Badam znak różnicy|Wniosek o monotoniczności)$/, id: 'monotonicznosc-ciagu' },
         { re: /^Liczę różnicę aₙ₊₁ − aₙ$/, id: 'wspolny-mianownik' },
@@ -3215,7 +3215,62 @@
         return step;
     }
 
-    const API = { FORMULAS: FORMULAS, DZIALY: DZIALY, STEP_RULES: STEP_RULES, STATEMENTS: STATEMENTS, attachRule: attachRule };
+    // ── jedne litery we wzorze dymku i w „W tym zadaniu:” ──
+    // Wzór ogólny ma stałe litery (u, v, t, x…), a krok bierze inne, gdy te są już zajęte (pochodna po u: f i g). Dymek rysuje
+    // wzór literami kroku: `formula.litery` = { litera wzoru: litera z kroku }. Pilnuje tego test/formula-popups.js.
+    /** litery z LaTeX-u jako osobne trafienia; polecenia (\\sin) i treść \\text{…} bez zmian @param {string} tex @param {(l: string) => string} fn */
+    const mapLetters = (tex, fn) => tex.replace(/\\(?:text|operatorname|begin|end)\{[^}]*\}|\\[a-zA-Z]+|[a-zA-Z]/g, (m) => m.length > 1 ? m : fn(m));
+    /** @param {string} tex @returns {Set<string>} */
+    function texLetters(tex) { /** @type {Set<string>} */ const out = new Set(); mapLetters(tex, (l) => { out.add(l); return l; }); return out; }
+    /** wpis słownika z literami z kroku (wzór i kawałki $…$ w opisach) @param {any} f @param {Record<string, string>} [litery] */
+    function inLetters(f, litery) {
+        if (!f || !litery) return f;
+        const swap = (/** @type {string} */ t) => mapLetters(t, (l) => litery[l] || l), prose = (/** @type {string} */ t) => t.replace(/\$([^$]+)\$/g, (_m, t2) => '$' + swap(t2) + '$');
+        const out = Object.assign({}, f, { tex: swap(f.tex) });
+        ['why', 'kiedyWolno', 'skąd'].forEach((k) => { if (f[k]) out[k] = prose(f[k]); });
+        return out;
+    }
+    /** „W tym zadaniu:” w kawałkach do narysowania: wiersze, a w nich pary { słowo, zapis }; słowo („licznik:”, „reszta”) to zwykły tekst
+     * @param {string} here @returns {{słowo: string, zapis: string}[][]} */
+    function herePairs(here) {
+        return here.split('\n').map((row) => row.split(', ').map((pair) => {
+            const m = /^([a-ząćęłńóśźż]{3,}:?) (.+)$/.exec(pair);
+            return m ? { słowo: m[1], zapis: m[2] } : { słowo: '', zapis: pair };
+        }));
+    }
+    const COLORS = /[⟦⟧⦃⦄⦅⦆⦇⦈⟪⟫]/g;
+    /** litery zapisu kroku: pojedyncze, bez nazw funkcji, słów, e oraz spójnika „i”; d z „dx” się nie liczy @param {string} t @returns {string[]} */
+    const plainLetters = (t) => (t.replace(COLORS, '').replace(/\bd([a-z])\b/g, '$1').match(/(?<![\p{L}])[a-zA-Z](?![\p{L}])/gu) || []).filter((l) => l !== 'e' && l !== 'i');
+    /** nazwa definiowana w parze „a = 1”, „dv = …”, „f(t) = …”, „x₁ = …” → jej litera; '' = to nie definicja @param {string} zapis */
+    const defined = (zapis) => (/^d?([a-zA-ZΔ])(?:[₀-₉ₙₖ]+|\([^()]*\))? = /.exec(zapis.replace(COLORS, '')) || ['', ''])[1];
+    /**
+     * dobiera litery dymku do kroku: x wzoru → zmienna zadania (lim t→2), a litera wzoru, która jest już w zadaniu („a = b, b = 3”), dostaje nową nazwę
+     * @param {Step} step
+     */
+    function fitLetters(step) {
+        const fm = step && step.formula, f = fm && FORMULAS[fm.id];
+        if (!f || fm.litery) return step; // litery podane przez silnik są już dobre
+        if (!fm.here) { // „(sin(u))′ = cos(u),  u = 3x” w de l'Hospitalu: środek nazywa się u, więc we wzorze też
+            const m = fm.id === 'pochodna-zlozona' ? /\)′ = .*?,  ([a-z]) = /.exec(step.math) : null;
+            if (m) fm.litery = { t: m[1] };
+            return step;
+        }
+        const used = texLetters(f.tex), pairs = herePairs(fm.here).flat().map((p) => p.zapis), names = pairs.map(defined);
+        const right = plainLetters(pairs.map((p) => p.split(' = ').slice(1).join(' ')).join(' ')), lim = /lim\(([a-z])→/.exec(step.math);
+        /** @type {Record<string, string>} */ const out = {};
+        const all = plainLetters(step.math).concat(right, names.filter(Boolean)), own = [...new Set(all.filter((l) => !used.has(l) && /[a-z]/.test(l)))];
+        if (used.has('x') && !all.includes('x')) { const v = lim ? lim[1] : own.length === 1 ? own[0] : ''; if (v && !used.has(v)) out.x = v; }
+        names.forEach((n) => {
+            if (!n || !used.has(n) || out[n] || !(right.includes(n) || (lim && lim[1] === n))) return;
+            out[n] = ['m', 'n', 'p', 'q', 'k', 's', 'w'].find((l) => !used.has(l) && !all.includes(l) && !Object.values(out).includes(l)) || n;
+        });
+        if (!Object.keys(out).length) return step;
+        fm.litery = out;
+        fm.here = fm.here.replace(/(^|\n|, )([⟦⦃⦅⦇]?)([a-zA-Z])(?=[₀-₉ₙₖ]* = )/g, (_m, sep, c, l) => sep + c + (out[l] || l));
+        return step;
+    }
+
+    const API = { FORMULAS: FORMULAS, DZIALY: DZIALY, STEP_RULES: STEP_RULES, STATEMENTS: STATEMENTS, attachRule: attachRule, fitLetters: fitLetters, inLetters: inLetters, texLetters: texLetters, herePairs: herePairs, defined: defined };
     const g = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis);
     g.MATM0_FORMULAS = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;

@@ -280,7 +280,7 @@
         if (eq(e, ONE)) return a.k === 'num' ? '√' + (isInt(a.v) ? fmt(a.v).replace('^', '') : '(' + fmt(a.v) + ')') : showAtom(a); // [EN] √(5/3), nie √5/3
         if (eq(e, R(1, 2)) || eq(e, R(1, 3)) || eq(e, R(1, 4))) {
             var body = showAtom(a), mark = eq(e, R(1, 2)) ? '√' : (eq(e, R(1, 3)) ? '∛' : '∜');
-            return mark + (a.k === 'var' || a.k === 'num' || a.k === 'sum' || a.k === 'const' ? body : '(' + body + ')');
+            return mark + (a.k === 'var' || (a.k === 'num' && isInt(a.v)) || a.k === 'sum' || a.k === 'const' ? body : '(' + body + ')');
         }
         if (a.k === 'fn' && a.f !== 'lnabs' && a.f !== 'abs' && isInt(e) && e.n > 0n) {
             var fnShow = a.f === 'logb' ? 'log' + (isInt(a.base) ? K.sub_(a.base.n.toString()) : '_(' + fmt(a.base) + ')') : FNS.show(a.f);
@@ -458,8 +458,13 @@
     // [EN] here: liczby z zadania przy literach wzoru (dymek); x: pola kroku natywnego — akcja i par (rejestr opisów w js/step-why.js),
     //      przed / po / rel („Pokaż przejście”), how („Pokaż, jak”), klucz (etap planu, gdy inny niż akcja)
     function line(log, label, math, formula, here, x) {
-        if (log) log.push(Object.assign({ label: label, math: math }, formula ? { formula: here ? { id: formula, here: here } : { id: formula } } : {}, x));
+        if (log) log.push(Object.assign({ label: label, math: math }, formula ? { formula: typeof formula === 'string' ? Object.assign({ id: formula }, here ? { here: here } : {}) : formula } : {}, x));
     }
+    // [EN] wzór dymku z literami tego kroku: litery = { litera wzoru: litera w kroku } (js/step-formulas.js, inLetters)
+    function ruleIn(id, litery, here) { return Object.assign({ id: id, litery: litery }, here ? { here: here } : {}); }
+    function quiet(f) { f.fromRule = true; return f; } // [EN] krok bez niebieskiego fragmentu: dymek otwiera ikona, jak przy regułach z tabeli
+    var _task = []; // [EN] litery z treści zadania: żadna nie nazywa już u, v, t (pochodna sin(u·x) po x)
+    function isFree(l, v) { return l !== v && _taken.indexOf(l) < 0 && _task.indexOf(l) < 0; }
     // [EN] kroki wewnątrz większego rachunku (pochodna środka, u′, mniejsza całka): w planie należą do jednego etapu „@”
     function nested(steps) { steps.forEach(function (st) { st.klucz = '@'; }); return steps; }
     function hueA(t) { return '⦃' + t + '⦄'; }
@@ -497,9 +502,7 @@
     }
     function pickPair(v) {
         var pairs = v === 'u' || v === 'v' ? [['f', 'g'], ['p', 'q'], ['r', 's'], ['w', 'z']] : [['u', 'v'], ['p', 'q'], ['r', 's'], ['w', 'z'], ['f', 'g']];
-        return pairs.find(function (pr) {
-            return pr[0] !== v && pr[1] !== v && _taken.indexOf(pr[0]) < 0 && _taken.indexOf(pr[1]) < 0;
-        }) || ['p', 'q'];
+        return pairs.concat([['k', 'l'], ['m', 'n']]).find(function (pr) { return isFree(pr[0], v) && isFree(pr[1], v); }) || ['p', 'q'];
     }
     function dTerm(t, v, log) {
         var fixed = [], moving = [];
@@ -524,14 +527,15 @@
             var top = [term(ONE, ups)];
             var bottom = [term(ONE, downs.map(function (f) { return { b: f.b, e: neg(f.e) }; }))];
             away();
-            line(log, 'Rozpoznaję iloraz', U + ' = ' + showInner(top) + ',  ' + V + ' = ' + showInner(bottom), null, null, { akcja: 'd-iloraz', par: { u: U, v: V } });
+            line(log, 'Rozpoznaję iloraz', U + ' = ' + showInner(top) + ',  ' + V + ' = ' + showInner(bottom), quiet(ruleIn('pochodna-ilorazu', { u: U, v: V })), null, { akcja: 'd-iloraz', par: { u: U, v: V } });
             var was = _taken; _taken = _taken.concat([U, V]); // [EN] S122: złożona w środku nie bierze liter u, v
             try { var dt = dPart(top, v, log, U), db = dPart(bottom, v, log, V); } finally { _taken = was; }
             res = cMul(expandExpr(cSub(cMul(dt, bottom), cMul(top, db))), cPow(bottom, R(-2)));
             // [EN] na wierzchu wstawienie do wzoru i wynik; rachunek licznika (wymnożenie, redukcja, skrócenie) pod „Pokaż, jak”
             var left = expandExpr(cMul(dt, bottom)), right = sortedTerms(expandExpr(cMul(top, db))), bs = show(bottom), done = show(res);
             // [EN] (x · sin(x))², (e^(2x))²: bez nawiasu kwadrat dotyczyłby tylko ostatniego czynnika albo wykładnika
-            var sq = (bottom.length > 1 || bottom[0].fs.length > 1 || /[\^·/²³⁴-⁹⁰√]/.test(bs) ? '(' + bs + ')' : bs) + '²';
+            var oneSum = bs !== showInner(bottom); // [EN] sama suma ma już swój nawias
+            var sq = (!oneSum && (bottom.length > 1 || bottom[0].fs.length > 1 || /[\^·/²³⁴-⁹⁰√]/.test(bs)) ? '(' + bs + ')' : bs) + '²';
             var n0 = grpT(dt) + ' · ' + grpT(bottom) + ' − ' + grpT(top) + ' · ' + grpN(db);
             var n1 = show(left) + right.map(function (t) { return (t.c.n < 0n ? ' + ' : ' − ') + showTerm(t); }).join(''), n2 = show(expandExpr(cSub(left, right)));
             var bare = function (x) { return x.replace(/[()\s]/g, ''); }, parts = U + '′ = ' + show(dt) + ',  ' + V + '′ = ' + show(db), how = [];
@@ -539,21 +543,21 @@
             if (!sameText(n1, n2)) line(how, 'Redukuję wyrazy podobne', n1 + ' = ' + n2, null, null, { akcja: 'd-redukuję' });
             if (!sameText(bare('(' + n2 + ')/' + sq), bare(done))) line(how, 'Zapisuję ułamek prościej', '(' + n2 + ')/' + sq + ' = ' + done, 'skracanie-ulamka', null, { akcja: 'd-ułamek' });
             line(log, 'Wstawiam do wzoru', (how.length ? '' : parts + '\n') + '(' + U + '′ · ' + V + ' − ' + U + ' · ' + V + '′)/' + V + '² = ⟦(' + n0 + ')/' + sq + '⟧ = ' + done,
-                'pochodna-ilorazu', U + ' = ' + showInner(top) + ', ' + V + ' = ' + showInner(bottom),
+                ruleIn('pochodna-ilorazu', { u: U, v: V }, U + ' = ' + showInner(top) + ', ' + V + ' = ' + showInner(bottom)), null,
                 Object.assign({ akcja: 'd-iloraz-wzór', par: { u: U, v: V }, przed: '(' + show([term(ONE, moving)]) + ')′', rel: '=' }, how.length ? { how: how } : {}));
             if (!one) timesConst(log, constant, '(' + show([term(ONE, moving)]) + ')′', grpN(res), cMul(constant, res));
             return cMul(constant, res);
         } else {
             var head = [term(ONE, [moving[0]])], tail = [term(ONE, moving.slice(1))];
             away();
-            line(log, 'Rozpoznaję iloczyn', U + ' = ' + showInner(head) + ',  ' + V + ' = ' + showInner(tail), null, null, { akcja: 'd-iloczyn', par: { u: U, v: V } });
+            line(log, 'Rozpoznaję iloczyn', U + ' = ' + showInner(head) + ',  ' + V + ' = ' + showInner(tail), quiet(ruleIn('pochodna-iloczynu', { u: U, v: V })), null, { akcja: 'd-iloczyn', par: { u: U, v: V } });
             var was2 = _taken; _taken = _taken.concat([U, V]);
             try { var df = dPart(head, v, log, U), dg = dPart(tail, v, log, V); } finally { _taken = was2; }
             res = cAdd(cMul(df, tail), cMul(head, dg));
             var put = grpT(df) + ' · ' + grpN(tail) + ' + ' + grpT(head) + ' · ' + grpN(dg); // [EN] kolejność jak we wzorze; x · (−sin(x)), nie x · −sin(x)
             var out1 = cMul(constant, res);
             // [EN] stała przed iloczynem mnożona osobnym krokiem: −2 · (x · eˣ)′, nie „1 · eˣ + x · eˣ = −2x · eˣ − 2eˣ”
-            line(log, 'Wstawiam do wzoru', U + '′ = ' + show(df) + ',  ' + V + '′ = ' + show(dg) + '\n' + U + '′ · ' + V + ' + ' + U + ' · ' + V + '′ = ⟦' + put + '⟧' + (sameText(show(res), put) ? '' : ' = ' + show(res)), 'pochodna-iloczynu', U + ' = ' + showInner(head) + ', ' + V + ' = ' + showInner(tail),
+            line(log, 'Wstawiam do wzoru', U + '′ = ' + show(df) + ',  ' + V + '′ = ' + show(dg) + '\n' + U + '′ · ' + V + ' + ' + U + ' · ' + V + '′ = ⟦' + put + '⟧' + (sameText(show(res), put) ? '' : ' = ' + show(res)), ruleIn('pochodna-iloczynu', { u: U, v: V }, U + ' = ' + showInner(head) + ', ' + V + ' = ' + showInner(tail)), null,
                 { akcja: 'd-iloczyn-wzór', par: { u: U, v: V }, przed: '(' + show([term(ONE, moving)]) + ')′', rel: '=' });
             if (!one) timesConst(log, constant, '(' + show([term(ONE, moving)]) + ')′', grpN(res), out1);
             return out1;
@@ -590,7 +594,7 @@
         var plain = u.length === 1 && u[0].fs.length === 1 && u[0].fs[0].b.k === 'var' && eq(u[0].c, ONE) && eq(u[0].fs[0].e, ONE);
         if (plain) { line(log, 'Korzystam z tablicy pochodnych', '⟦(' + name + ')′⟧ = ' + show(outer), 'tablica-pochodnych', null, { akcja: 'd-tablica', par: { v: v } }); return outer; }
         // [EN] funkcja zewnętrzna nazwana: u = 3x + 1, (u⁵)′ = 5u⁴ (S30)
-        var U = inU ? inU(['u', 't', 'w', 'z'].filter(function (l) { return l !== v && _taken.indexOf(l) < 0; })[0]) : null;
+        var U = inU ? inU(['u', 't', 'w', 'z', 's', 'r', 'y'].filter(function (l) { return isFree(l, v); })[0]) : null;
         // [EN] wstawienie u do wzoru, gdy u jest w potędze: 1/(u² + 1) z u = x/2 → 1/((x/2)² + 1) = 1/(x²/4 + 1) = 4/(x² + 4) (S120)
         var putU = '';
         if (U && new RegExp(U[2] + '[²³⁴]').test(U[1])) {
@@ -599,8 +603,11 @@
             if (fr) { var c2 = /^√/.test(fr[2]) ? fr[2].slice(1) : String(Number(fr[2]) * Number(fr[2])); mid = U[1].replace(new RegExp(U[2] + '²', 'g'), fr[1] + '²/' + c2); }
             if (withU !== show(outer)) putU = U[1] + ' = ' + withU + (mid && mid !== show(outer) ? ' = ' + mid : '') + ' = ' + show(outer) + '\n';
         }
+        // [EN] dymek mówi literami z kroku: (f(t))′ = f′(t) · t′, a pod nim f(t) = sin(t), t = 3x
+        var F = ['f', 'g', 'h', 'k'].filter(function (l) { return isFree(l, v); })[0] || 'f';
+        var rule = function () { return U ? ruleIn('pochodna-zlozona', { f: F, t: U[2] }, F + '(' + U[2] + ') = ' + U[0] + ', ' + U[2] + ' = ' + showInner(u)) : { id: 'pochodna-zlozona' }; };
         line(log, 'Liczę pochodną złożoną', (U ? U[2] + ' = ' + showInner(u) + ',  (' + U[0] + ')′ = ' + U[1] + '\n' + putU : '')
-            + '(' + name + ')′ = ⟦' + show(outer) + ' · (' + showInner(u) + ')′⟧', 'pochodna-zlozona', U ? U[2] + ' = ' + showInner(u) : null,
+            + '(' + name + ')′ = ⟦' + show(outer) + ' · (' + showInner(u) + ')′⟧', rule(), null,
             { akcja: 'd-złożona', par: { u: U ? U[2] : '', środek: showInner(u), v: v } });
         if (log && U) log[log.length - 1].outer = U[0];
         var mine = [], d = dExpr(u, v, mine);
@@ -609,14 +616,14 @@
             mine[0].math += '\n(' + showInner(u) + ')′ = ' + vals.map(function (x, i) { return !i ? x : x[0] === '−' ? ' − ' + x.slice(1) : ' + ' + x; }).join('') + ' = ' + show(d);
         }
         if (log) nested(mine).forEach(function (x) { log.push(x); });
-        return timesInner(outer, d, log, showInner(u));
+        return timesInner(outer, d, log, showInner(u), quiet(rule()));
     }
-    function timesInner(outer, inner, log, u) { // [EN] 5(3x + 1)⁴ · 3 = 15(3x + 1)⁴ — bez skoku do wyniku
+    function timesInner(outer, inner, log, u, rule) { // [EN] 5(3x + 1)⁴ · 3 = 15(3x + 1)⁴ — bez skoku do wyniku
         var out = cMul(outer, inner);
         var put = show(outer) + ' · ' + grpN(inner); // [EN] sama zmiana kolejności — bez „= …”
         // [EN] S39: dosłowne porównanie — samo przestawienie czynników też dostaje „=”, żeby wynik nie zmieniał kolejności po cichu
         var tail = put.replace(/\s/g, '') === show(out).replace(/\s/g, '') ? '' : ' = ' + show(out);
-        if (show(inner) !== '1') line(log, 'Mnożę przez pochodną środka', put + tail, null, null,
+        if (show(inner) !== '1') line(log, 'Mnożę przez pochodną środka', put + tail, rule, null,
             { akcja: 'd-środek', par: { bez: show(outer), środek: u, d: show(inner) }, przed: show(outer) + ' · ' + hueA('(' + u + ')′'), po: show(outer) + ' · ' + hueA(grpN(inner)) + tail, rel: '=' });
         return out;
     }
@@ -860,7 +867,7 @@
         return out;
     }
     function substitution(e, v, depth, log) {
-        var list = candidates(e, v), tv = v === 't' ? 'u' : 't', tExpr = variable(tv);
+        var list = candidates(e, v), tv = ['t', 'u', 'w', 'z', 's'].filter(function (l) { return isFree(l, v); })[0] || 't', tExpr = variable(tv);
         for (var i = 0; i < list.length; i++) {
             var g = list[i], dg;
             try { dg = dExpr(g, v, null); } catch (err) { continue; }
@@ -877,16 +884,18 @@
             var inT = mapExpr(ratio, swap);
             if (hasVar(inT, v)) continue;
             var inner = [];
-            var solved = attempt(inner, function (b) { return integ(inT, tv, depth + 1, b); });
+            var wasT = _taken; _taken = _taken.concat([v, tv]); // [EN] w całce z t litery u, v, t z tego kroku są zajęte
+            try { var solved = attempt(inner, function (b) { return integ(inT, tv, depth + 1, b); }); } finally { _taken = wasT; }
             if (!solved) continue;
+            var subRule = function () { return ruleIn('podstawienie-w-calce', /^[fg]$/.test(v) ? { t: tv } : { t: tv, x: v }); };
             // [EN] dt = 2 dx, więc dx = dt/2 — skąd dzielenie przez 2 (raport E, C6)
             var solveFor = dg.length === 1 && !eq(dg[0].c, ONE) ? ', więc ' + (dg[0].fs.length ? show([term(ONE, dg[0].fs)]) + ' ' : '') + 'd' + v + ' = d' + tv + '/' + (isInt(dg[0].c) && dg[0].c.n > 0n ? fmt(dg[0].c) : '(' + fmt(dg[0].c) + ')') : '';
-            line(log, 'Podstawienie: ' + tv + ' = ' + key, 'd' + tv + ' = (' + key + ')′ d' + v + ' = ' + paren(dg) + ' d' + v + solveFor + '\n' + integralText(e, v) + ' = ' + integralText(inT, tv), null, null,
+            line(log, 'Podstawienie: ' + tv + ' = ' + key, 'd' + tv + ' = (' + key + ')′ d' + v + ' = ' + paren(dg) + ' d' + v + solveFor + '\n' + integralText(e, v) + ' = ' + integralText(inT, tv), quiet(subRule()), null,
                 { akcja: 'c-podstawienie', par: { t: tv, v: v, g: key, dt: paren(dg) + ' d' + v, zamiana: solveFor.slice(7), samo: show(dg) === '1', stała: !hasVar(dg, v) }, przed: integralText(e, v), rel: '→' });
             nested(inner).forEach(function (s) { log.push(s); });
             var back = mapExpr(solved, function (a) { return a.k === 'var' && a.v === tv ? g : null; });
             _back[key] = g;
-            line(log, 'Wracam do zmiennej ' + v, show(back), null, null, { akcja: 'c-wracam', par: { t: tv, v: v, g: key, cel: v === _var }, przed: show(solved), rel: '→' });
+            line(log, 'Wracam do zmiennej ' + v, show(back), quiet(subRule()), null, { akcja: 'c-wracam', par: { t: tv, v: v, g: key, cel: v === _var }, przed: show(solved), rel: '→' });
             return back;
         }
         return null;
@@ -908,7 +917,8 @@
         if (logs.length === 1 && !waves.length) { u = [term(ONE, logs)]; dv = poly; }
         else if (waves.length === 1 && !logs.length && polys.length) { u = poly; dv = [term(ONE, waves)]; }
         else return null;
-        var du = dExpr(u, v, null);
+        var du = dExpr(u, v, null), pair = pickPair(v), U = pair[0], V = pair[1], parts = U + ' = ' + show(u) + ', d' + V + ' = ' + show(dv) + ' d' + v;
+        var rule = function (here) { return ruleIn('przez-czesci', { u: U, v: V }, here); };
         var inner = [];
         var bigV = integ(dv, v, depth + 1, null);
         var next = expandExpr(cMul(bigV, du));
@@ -919,17 +929,17 @@
         // [EN] du i v policzone w osobnych wierszach (S36): du = (u)′ dx, v = ∫ dv
         var dvT = show(dv), vInt = '∫ ' + (dv.length > 1 ? '(' + dvT + ')' : dvT) + ' d' + v;
         line(log, 'Całkuję przez części',
-            'u = ' + show(u) + ', dv = ' + dvT + ' d' + v + '\ndu = (' + show(u) + ')′ d' + v + ' = ' + paren(du) + ' d' + v + '\nv = ' + vInt + ' = ' + show(bigV), null, null, { akcja: 'c-części', par: { v: v, u: show(u), dv: dvT + ' d' + v, log: !!logs.length } });
+            parts + '\nd' + U + ' = (' + show(u) + ')′ d' + v + ' = ' + paren(du) + ' d' + v + '\n' + V + ' = ' + vInt + ' = ' + show(bigV), quiet(rule()), null, { akcja: 'c-części', par: { U: U, V: V, v: v, u: show(u), dv: dvT + ' d' + v, log: !!logs.length } });
         if (log) log[log.length - 1].partsU = show(u);
         // [EN] v · du przed uproszczeniem: x²/2 · 1/x = x/2 (S45)
         var vdu = grpT(bigV) + ' · ' + grpN(du), raw = vdu === show(next) ? '' : ' − ∫ ' + vdu + ' d' + v;
-        line(log, 'Podstawiam do wzoru', 'u · v − ∫ v du = ⟦' + uv + (raw || ' − ' + integralText(next, v)) + '⟧' + (raw ? ' = ' + uv + ' − ' + integralText(next, v) : '')
-            + (flip ? ' = ' + uv + sign + integralText(small, v) : ''), 'przez-czesci', 'u = ' + show(u) + ', dv = ' + show(dv) + ' d' + v,
-            { akcja: 'c-części-wzór', par: { plus: flip }, przed: integralText(e, v), rel: '=' });
+        line(log, 'Podstawiam do wzoru', U + ' · ' + V + ' − ∫ ' + V + ' d' + U + ' = ⟦' + uv + (raw || ' − ' + integralText(next, v)) + '⟧' + (raw ? ' = ' + uv + ' − ' + integralText(next, v) : '')
+            + (flip ? ' = ' + uv + sign + integralText(small, v) : ''), rule(parts), null,
+            { akcja: 'c-części-wzór', par: { U: U, V: V, plus: flip }, przed: integralText(e, v), rel: '=' });
         nested(inner).forEach(function (s) { log.push(s); });
         var out = flip ? cAdd(cMul(u, bigV), rest) : cSub(cMul(u, bigV), rest);
         var restT = rest.length > 1 ? '(' + show(rest) + ')' : show(rest), tailP = sameText(uv + sign + show(rest), show(out)) ? '' : ' = ' + show(out);
-        line(log, 'Wstawiam policzoną całkę', uv + sign + restT + tailP, null, null,
+        line(log, 'Wstawiam policzoną całkę', uv + sign + restT + tailP, quiet(rule()), null,
             { akcja: 'c-części-koniec', par: { nawias: !flip && rest.length > 1 }, przed: uv + sign + hueA(integralText(small, v)), po: uv + sign + hueA(restT) + tailP, rel: '=' });
         return out;
     }
@@ -951,11 +961,12 @@
         var uv2 = cMul(vE, G), k2 = mul(neg(sF), ba); // ∫ E·G = uv2 − k2 · I   (G′ = −sF · b · F)
         var dF = cMul(num(mul(sF, b)), G), dG = cMul(num(mul(neg(sF), b)), F);
         var signed = function (k, txt) { return (k.n < 0n ? ' + ' : ' − ') + (eq(k, ONE) || eq(k, neg(ONE)) ? '' : fmt(k.n < 0n ? neg(k) : k) + ' · ') + txt; };
-        var parC = { v: v, f: isSin ? 'sinusa' : 'cosinusa' };
-        line(log, 'Całkuję przez części', 'u = ' + show(F) + ', dv = ' + show(E) + dx + '\ndu = ' + show(dF) + dx + ', v = ' + show(vE)
-            + '\n' + IF + ' = ⟦' + show(uv1) + signed(k1, IG) + '⟧', 'przez-czesci', 'u = ' + show(F) + ', dv = ' + show(E) + dx, { akcja: 'c-cykl-1', par: parC });
-        line(log, 'Całkuję przez części drugi raz', 'u = ' + show(G) + ', dv = ' + show(E) + dx + '\ndu = ' + show(dG) + dx + ', v = ' + show(vE)
-            + '\n' + IG + ' = ⟦' + show(uv2) + signed(k2, I) + '⟧', 'przez-czesci', 'u = ' + show(G) + ', dv = ' + show(E) + dx, { akcja: 'c-cykl-2', par: parC });
+        var pair = pickPair(v), U = pair[0], V = pair[1], parC = { U: U, V: V, v: v, f: isSin ? 'sinusa' : 'cosinusa' };
+        var partsC = function (w) { return U + ' = ' + show(w) + ', d' + V + ' = ' + show(E) + dx; }, rule = function (w) { return ruleIn('przez-czesci', { u: U, v: V }, partsC(w)); };
+        line(log, 'Całkuję przez części', partsC(F) + '\nd' + U + ' = ' + show(dF) + dx + ', ' + V + ' = ' + show(vE)
+            + '\n' + IF + ' = ⟦' + show(uv1) + signed(k1, IG) + '⟧', rule(F), null, { akcja: 'c-cykl-1', par: parC });
+        line(log, 'Całkuję przez części drugi raz', partsC(G) + '\nd' + U + ' = ' + show(dG) + dx + ', ' + V + ' = ' + show(vE)
+            + '\n' + IG + ' = ⟦' + show(uv2) + signed(k2, I) + '⟧', rule(G), null, { akcja: 'c-cykl-2', par: parC });
         // I = uv1 − k1(uv2 − k2 I) = uv1 − k1·uv2 + k1k2·I
         var rhs = cSub(uv1, cMul(num(k1), uv2)), kk = mul(k1, k2), left = sub(ONE, kk);
         line(log, 'Wstawiam i dostaję równanie z całką', I + ' = ' + show(uv1) + signed(k1, '(' + show(uv2) + signed(k2, I) + ')')
@@ -1033,7 +1044,8 @@
             res = cAdd(cMul(num(A), cFn('lnabs', f1)), cMul(num(B), cFn('lnabs', f2)));
             // [EN] każdy ułamek osobno: ∫ c/(x − a) dx = c · ln|x − a|, w kolejności z rozkładu (S4)
             var lnRow = function (k, f) { return '∫ ' + overText(k, f) + ' d' + v + ' = ' + show(cMul(num(k), cFn('lnabs', f))); };
-            log && log.push({ label: 'Każdy ułamek daje logarytm', akcja: 'c-logarytmy', math: lnRow(A, f1) + '\n' + lnRow(B, f2), formula: { id: 'ulamki-proste', here: 'c = ' + fmt(A) + ', a = ' + fmt(r1) + ';  c = ' + fmt(B) + ', a = ' + fmt(r2) } });
+            var pa = /^[ab]$/.test(v) ? 'c' : 'a', pb = /^[ab]$/.test(v) ? 'd' : 'b'; // [EN] miejsca zerowe jak we wzorze; całka po a: c i d
+            log && log.push({ label: 'Każdy ułamek daje logarytm', akcja: 'c-logarytmy', math: lnRow(A, f1) + '\n' + lnRow(B, f2), formula: ruleIn('ulamki-proste', { x: v, a: pa, b: pb }, 'A = ' + fmt(A) + ', ' + pa + ' = ' + fmt(r1) + '\nB = ' + fmt(B) + ', ' + pb + ' = ' + fmt(r2)) });
         } else if (isZero(delta)) {
             var r = div(neg(b), mul(R(2), a));
             var fr = cSub(x, num(r));
@@ -1133,6 +1145,7 @@
         szosta: 6, szostego: 6, sixth: 6
     };
     var ORD_PRE = '(?:pierwsza|pierwszego\\s+rzedu|first|druga|drugiego\\s+rzedu|second|trzecia|trzeciego\\s+rzedu|third|czwarta|czwartego\\s+rzedu|fourth|piata|piatego\\s+rzedu|fifth|szosta|szostego\\s+rzedu|sixth)';
+    var BY_HEAD = /^(?:po|wzgledem|with respect to)\s+([a-z])\s+(?:(?:z|of)\s+(?![+*/^·×÷=]|[−-]\s))?(?:funkcji\s+)?(?=\S)/;
     function detectRaw(raw) {
         var s = K.fold(raw);
         if (!s || s.length > K.MAX_INPUT) return null;
@@ -1145,7 +1158,6 @@
             var dOrd = +m[1];
             if (dOrd < 1 || dOrd > 6) return null;
             var dBody = m[3].trim(), dAt = null, dBodyAt = lead(m[3], s.length - m[3].length), dAtAt = null;
-    var BY_HEAD = /^(?:po|wzgledem|with respect to)\s+([a-z])\s+(?:(?:z|of)\s+(?![+*/^·×÷=]|[−-]\s))?(?:funkcji\s+)?(?=\S)/;
             var dPt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(dBody);
             if (dPt) { dAt = dPt[1]; dAtAt = dBodyAt + dBody.length - dPt[1].length; dBody = dBody.slice(0, dPt.index).trim(); }
             return dBody ? { kind: 'd', src: dBody, v: m[2], order: dOrd, at: dAt, bodyAt: dBodyAt, atAt: dAtAt } : null;
@@ -1189,6 +1201,9 @@
                     }
                 }
             }
+            // [EN] „pochodna po t z t²·sin(t)”: zmienna przed wzorem — to samo co „… po t” na końcu
+            var byHead = BY_HEAD.exec(body0);
+            if (byHead) { vD = byHead[1]; body0 = body0.slice(byHead[0].length); b0At += byHead[0].length; }
             // [EN] zapis z arkusza: „obliczyć pochodną funkcji f(x) = x^3 sin x” / „pochodna y = sin^5 x”
             var fnHead = /^(([fgh])\s*\(\s*([a-z])\s*\)|y)\s*=\s*/.exec(body0), fnName = null;
             if (fnHead) {
@@ -1201,9 +1216,6 @@
                 var _dChanged = false;
                 if (at == null) {
                     var pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(body0);
-            // [EN] „pochodna po t z t²·sin(t)”: zmienna przed wzorem — to samo co „… po t” na końcu
-            var byHead = BY_HEAD.exec(body0);
-            if (byHead) { vD = byHead[1]; body0 = body0.slice(byHead[0].length); b0At += byHead[0].length; }
                     if (pt) { at = pt[1]; ptAt = b0At + body0.length - pt[1].length; body0 = body0.slice(0, pt.index); _dChanged = true; }
                 }
                 if (vD == null) {
@@ -1371,9 +1383,9 @@
     var _back = {}; // [EN] podstawienia t = g(x) tego zadania: zapis g → wyrażenie (granice dla t w karcie błędu)
     var _cyc = null; // [EN] całka cykliczna w tym zadaniu → drugi sposób „Gotowy wzór”
     function cyclicFormula(e, v, c) { // [EN] tylko gdy całka to samo e^(ax) · sin/cos(bx), bez stałej przed
-        var fn = c.isSin ? 'sin' : 'cos', ab = 'a = ' + fmt(c.a) + ', b = ' + fmt(c.b);
-        var wz = c.isSin ? 'e^(ax) · (a · sin(bx) − b · cos(bx))/(a² + b²)' : 'e^(ax) · (a · cos(bx) + b · sin(bx))/(a² + b²)';
-        return { label: 'Korzystam z gotowego wzoru', akcja: 'c-gotowy-wzór', math: ab + '\n∫ e^(ax) · ' + fn + '(bx) dx = ⟦' + wz + '⟧\n' + integralText(e, v) + ' = ' + show(c.res), formula: { id: 'calka-cykliczna', here: ab } };
+        var fn = c.isSin ? 'sin' : 'cos', g = v === 'a' || v === 'b' ? 'x' : v, ab = 'a = ' + fmt(c.a) + ', b = ' + fmt(c.b);
+        var wz = 'e^(a' + g + ') · (a · ' + fn + '(b' + g + ') ' + (c.isSin ? '− b · cos(b' : '+ b · sin(b') + g + '))/(a² + b²)';
+        return { label: 'Korzystam z gotowego wzoru', akcja: 'c-gotowy-wzór', math: ab + '\n∫ e^(a' + g + ') · ' + fn + '(b' + g + ') d' + g + ' = ⟦' + wz + '⟧\n' + integralText(e, v) + ' = ' + show(c.res), formula: ruleIn('calka-cykliczna', { x: g }, ab) };
     }
     var ORD_PART = ['pierwszy', 'drugi', 'trzeci', 'czwarty', 'piąty', 'szósty'];
     function integral(e, v, d) {
@@ -1639,7 +1651,7 @@
             ['Wybieram podstawienie'], [function (p) { return 'Całkuję po ' + p.t; }, '@'], [function (p) { return 'Wracam do ' + p.v; }, 'c-wracam']],
         'c-części': ['Przez części', function (p) { return p.log ? 'Całki z logarytmu lub funkcji odwrotnej nie odczytam z tablicy, ale jej pochodna jest prosta. Wzór na części zamienia trudną całkę na łatwiejszą.'
             : 'Pod całką mnożą się dwie różne funkcje. Wzór na części zamienia tę całkę na łatwiejszą, z niższą potęgą.'; },
-            ['Wybieram u i dv'], ['Wstawiam do wzoru', 'c-części-wzór'], ['Liczę pozostałą całkę', '@']],
+            [function (p) { return 'Wybieram ' + p.U + ' i d' + p.V; }], ['Wstawiam do wzoru', 'c-części-wzór'], ['Liczę pozostałą całkę', '@']],
         'c-cykl-1': ['Dwa razy przez części', 'Po dwóch całkowaniach przez części wraca ta sama całka. Traktuję ją wtedy jak niewiadomą w równaniu.',
             ['Całkuję przez części'], ['Całkuję drugi raz', 'c-cykl-2'], ['Wyliczam całkę z równania', 'c-cykl-równanie']],
         'c-gotowy-wzór': ['Gotowy wzór', 'Najkrótsza droga: odczytuję $a$ i $b$ i wstawiam je do gotowego wzoru. Warto go znać do sprawdzenia rachunku.', ['Wstawiam do wzoru']],
@@ -1719,8 +1731,11 @@
         if (d.kind === 'p') return area(d);
         var e = fromAst(K.parse(d.src));
         var v = pickVar(e, d.v);
-        if (d.kind === 't') return tangent(e, v, d.at);
-        return d.kind === 'd' ? derivative(e, v, d) : integral(e, v, d);
+        _task = Object.keys(varsIn(e, {}));
+        try {
+            if (d.kind === 't') return tangent(e, v, d.at);
+            return d.kind === 'd' ? derivative(e, v, d) : integral(e, v, d);
+        } finally { _task = []; }
     }
 
     var API = {

@@ -298,7 +298,7 @@
             : 'Miejsca zerowe to liczby, dla których wyrażenie jest zerem. Z nich zbudujemy nawiasy.'],
         [/^Zapisuję postać iloczynową$/, 'Mam już rozwiązania z poprzedniego kroku, więc składam z nich wynik.'],
         [/^Rozkładam różnicę kwadratów$/, 'Oba wyrazy są kwadratami, więc od razu widać, co wstawić do wzoru.'],
-        [/^Rozpisuję kwadrat (sumy|różnicy)$/, (s) => s.formula && s.formula.here ? 'Nawias do kwadratu pasuje do wzoru, a tu ' + s.formula.here.replace(/([ab]) = ([^,]+)/g, '$$$1=$2$$') + '. Wstawiam je do wzoru.' : 'Po rozpisaniu nawiasu można zredukować wyrazy podobne.'],
+        [/^Rozpisuję kwadrat (sumy|różnicy)$/, (s) => s.formula && s.formula.here ? 'Nawias do kwadratu pasuje do wzoru, a tu ' + s.formula.here.replace(/([a-z]) = ([^,]+)/g, '$$$1=$2$$') + '. Wstawiam je do wzoru.' : 'Po rozpisaniu nawiasu można zredukować wyrazy podobne.'],
         [/^Mnożę(, potęguję i redukuję wyrazy podobne| i potęguję)$/, 'Liczę iloczyn $2ab$ i kwadraty, a wyrazy z tą samą potęgą zbieram razem.'],
         [/^Δ < 0, więc dopełniam/, 'Delta jest ujemna, więc wyrażenia nie da się rozłożyć. Zapisujemy je jako kwadrat plus liczba.'],
         [/^Δ = /, (s) => s.formula ? 'Wstawiam $a$, $b$, $c$ do wzoru na deltę.' : 'Delta mówi, ile jest rozwiązań: dodatnia daje dwa, zero jedno, ujemna żadnego.'],
@@ -836,12 +836,12 @@
             : p.stała ? 'Zastępuję $' + wzór(p.g) + '$ literą $' + p.t + '$. Pochodna tego wyrażenia to liczba, więc $d' + p.v + '$ różni się od $d' + p.t + '$ tylko stałą.'
                 : 'Zastępuję $' + wzór(p.g) + '$ literą $' + p.t + '$, bo obok stoi już pochodna tego wyrażenia. Całka zależy teraz tylko od $' + p.t + '$.',
         '*|c-wracam': (p) => (p.cel ? 'Zadanie było o $' : 'Najpierw wracam do $') + p.v + '$, więc w miejsce $' + p.t + '$ wpisuję z powrotem $' + wzór(p.g) + '$.',
-        '*|c-części': (p) => p.log ? 'Za $u$ biorę $' + wzór(p.u) + '$: tej całki nie znam, a pochodna jest prostym ułamkiem.'
-            : 'Za $u$ biorę $' + wzór(p.u) + '$, bo po zróżniczkowaniu potęga maleje. Drugą część łatwo scałkować i nie robi się trudniejsza.',
-        '*|c-części-wzór': (p) => 'Wstawiam $u$, $v$ i $du$ do wzoru.' + (p.plus ? ' Minus ze wzoru i minus w środku całki dają razem plus.' : ' Zostaje jeszcze jedna całka, ale prostsza od początkowej.'),
+        '*|c-części': (p) => p.log ? 'Za $' + p.U + '$ biorę $' + wzór(p.u) + '$: tej całki nie znam, a pochodna jest prostym ułamkiem.'
+            : 'Za $' + p.U + '$ biorę $' + wzór(p.u) + '$, bo po zróżniczkowaniu potęga maleje. Drugą część łatwo scałkować i nie robi się trudniejsza.',
+        '*|c-części-wzór': (p) => 'Wstawiam $' + p.U + '$, $' + p.V + '$ i $d' + p.U + '$ do wzoru.' + (p.plus ? ' Minus ze wzoru i minus w środku całki dają razem plus.' : ' Zostaje jeszcze jedna całka, ale prostsza od początkowej.'),
         '*|c-części-koniec': (p) => 'Mała całka jest już policzona, więc wpisuję wynik na jej miejsce.' + (p.nawias ? ' Minus dotyczy całego nawiasu.' : ''),
         '*|c-cykl-1': (p) => 'Pochodne $e^{a' + p.v + '}$ i ' + p.f + ' nie upraszczają się, tylko krążą. Liczę przez części dwa razy, aż wróci ta sama całka.',
-        '*|c-cykl-2': (p) => 'Za $u$ znów biorę funkcję trygonometryczną, a za $dv$ to samo $e^{a' + p.v + '}\\,d' + p.v + '$. Wtedy po prawej pojawia się wyjściowa całka.',
+        '*|c-cykl-2': (p) => 'Za $' + p.U + '$ znów biorę funkcję trygonometryczną, a za $d' + p.V + '$ to samo $e^{a' + p.v + '}\\,d' + p.v + '$. Wtedy po prawej pojawia się wyjściowa całka.',
         '*|c-cykl-równanie': 'Drugą całkę zastępuję tym, co właśnie wyszło. Po prawej znów stoi wyjściowa całka, więc traktuję ją jak niewiadomą.',
         '*|c-cykl-lewo': 'Obie kopie całki zbieram po lewej, tak jak niewiadomą w równaniu. Przeniesiony wyraz zmienia znak.',
         '*|c-cykl-dzielę': 'Dzielę obie strony przez liczbę stojącą przy całce, żeby została sama całka.',
@@ -895,7 +895,7 @@
         '*|c-wracam': (p) => !p.granice || (p.granice.a === p.granice.ta && p.granice.b === p.granice.tb) ? ''
             : 'Wstawienie granic od razu do wyrażenia z $' + p.t + '$. Liczby $' + wzór(p.granice.a) + '$ i $' + wzór(p.granice.b) + '$ dotyczą $' + p.v + '$; dla $' + p.t + '$ granice byłyby inne: $'
                 + wzór(p.granice.ta) + '$ i $' + wzór(p.granice.tb) + '$.',
-        '*|c-części': (p) => 'Zamiana ról $u$ i $dv$. ' + (p.log ? 'Gdyby $dv$ zawierało $' + wzór(p.u) + '$, trzeba by od razu znać całkę, której szukam.' : 'Gdyby $dv$ zawierało $' + wzór(p.u) + '$, potęga by rosła i całka byłaby trudniejsza.'),
+        '*|c-części': (p) => 'Zamiana ról $' + p.U + '$ i $d' + p.V + '$. ' + (p.log ? 'Gdyby $d' + p.V + '$ zawierało $' + wzór(p.u) + '$, trzeba by od razu znać całkę, której szukam.' : 'Gdyby $d' + p.V + '$ zawierało $' + wzór(p.u) + '$, potęga by rosła i całka byłaby trudniejsza.'),
         '*|c-części-koniec': (p) => p.nawias ? 'Zgubienie nawiasu. Minus przed całką zmienia znak każdego wyrazu, nie tylko pierwszego.' : '',
         '*|c-wynik': 'Zapomnienie o $+C$. Pochodna każdej stałej to 0, więc funkcji pierwotnych jest nieskończenie wiele.',
         '*|c-granice': (p) => p.a === '0' && p.Fa !== '0' ? 'Pominięcie dolnej granicy, bo „z zera wychodzi zero”. Tu $F(0)' + (p.równe ? '=' : '\\approx ') + wzór(p.Fa) + '$, więc trzeba to odjąć.'

@@ -144,7 +144,7 @@ ok('S162: „Składam całość” stopnia 3 → skladanie-rozkladu', (attachRul
     }
     // „Skracamy (x − a)” przy granicy w ∞ to inna reguła niż skracanie czynnika zerującego się w punkcie
     ok('„Podstawiamy x = −0,5”: here = a = −0,5', rule('Podstawiamy x = −0,5', 'lim(x→−0,5) x/3 = −1/6').here === 'a = −0,5', rule('Podstawiamy x = −0,5', 'lim(x→−0,5) x/3 = −1/6'));
-    ok('„Skracamy (x − 4)”: here = czynnik', rule('Skracamy (x − 4)', 'lim(x→4) (x − 2)/(3x + 2)').here === 'czynnik = (x − 4)');
+    ok('„Skracamy (x − 4)”: here = c(x), jak we wzorze', rule('Skracamy (x − 4)', 'lim(x→4) (x − 2)/(3x + 2)').here === 'c(x) = x − 4');
     ok('„Skracamy (−x)” w −∞ nie jest skracaniem czynnika z punktu', rule('Skracamy (−x)', 'lim(x→−∞) −1/√(3 + 5/x²)').id !== 'skracanie-czynnika-w-granicy');
 }
 { // analiza i reszta (zadanie 5): etykieta -> hasło

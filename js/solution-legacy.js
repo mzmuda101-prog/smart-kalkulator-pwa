@@ -33,6 +33,7 @@
     function toKrok(s, why) {
         const { label, math, formula, sub, ...rest } = s;
         if (formula && formula.here) rest.here = formula.here;
+        if (formula && formula.litery) rest.litery = formula.litery;
         /** @type {any} */
         const k = { etap: 0, co: label, po: { zapis: String(math) }, relacja: ':', dlaczego: why };
         if (formula && formula.id) k.reguła = formula.id; else k.stwierdzenie = true;

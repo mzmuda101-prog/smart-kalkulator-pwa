@@ -255,6 +255,7 @@
     "Pilnujemy znaku dla v → −∞"
   ],
   "^Podstawiamy [a-z] =  → granica-ciaglosc": [
+    "Podstawiamy u = #",
     "Podstawiamy v = #"
   ],
   "^Porządkuję równania$ → przenoszenie": [

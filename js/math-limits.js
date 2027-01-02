@@ -1913,7 +1913,7 @@
             var numBC = '(' + C.showInner(p.b) + ') − (' + C.showInner(p.c) + ')';
             var numCA = '(' + C.showInner(p.c) + ') − (' + C.showInner(p.a) + ')';
             line(log, 'Grupujemy w dwie różnice', H + '[(' + cA + ' − ' + cB + ') − (' + cB + ' − ' + cC + ')]',
-                { id: 'sprzezenie', here: 'a − 2b + c = (a − b) − (b − c)\na = ' + cA + ', b = ' + cB + ', c = ' + cC });
+                { id: 'sprzezenie', here: 'a = ' + cA + ', b = ' + cB + '\na = ' + cB + ', b = ' + cC });
             // [EN] interaktywność: rachunek każdego ułamka schowany pod ⟪nim⟫ (spec 2026-11-30-interaktywnosc-krokow)
             line(log, 'Mnożymy przez sprzężenie', H + '[⟪' + dS + '/' + ab + '⟫ − ⟪' + dS + '/' + bc + '⟫]\n'
                 + '↳1 ' + cA + ' − ' + cB + ' = (' + cA + ' − ' + cB + ')' + ab + '/' + ab + ' = (' + numAB + ')/' + ab + '\n'
@@ -2149,7 +2149,8 @@
         },
         apply: function (e, v, t, log, depth) {
             var fr = splitFraction(e), up = knownPart(fr.N, v, t), hit = up || knownPart(fr.D, v, t);
-            var u = hit.u, uText = C.show(u);
+            var u = hit.u, uText = C.show(u), L = v === 'u' ? 'w' : 'u'; // [EN] lim u→0: „u = 3u” byłoby fałszem
+            var known = function () { return v === 'u' ? { id: hit.label, litery: { u: L } } : { id: hit.label }; };
             var rest = up ? C.cMul(C.num(hit.c), C.cMul(u, C.cPow(fr.D, K.neg(ONE))))
                 : C.cMul(fr.N, C.cPow(C.cMul(C.num(hit.c), u), K.neg(ONE)));
             rest = fold(rest);
@@ -2162,8 +2163,8 @@
             var mid = up ? (isOne(cuD) ? null : C.paren(cuN) + '/' + grp(cuD))
                 : C.paren(fold(C.cMul(C.num(qc), fr.N))) + '/' + grp(fold(C.cMul(C.num(pc), u)));
             var showMid = mid && mid !== restTxt && bracket.replace(/[⟦⟧]/g, '') !== C.show(e);
-            line(log, 'Korzystamy ze znanej granicy', 'u = ' + uText + ' → 0:  ' + (showMid ? limHead(v, t) + C.show(e) + ' = ' + tail + mid + ' = ' : '') + tail + restTxt, hit.label);
-            line(log, 'Kolorowy ułamek dąży do 1', C.hasVar(rest, v) ? limOf(v, t, rest) : tail + restTxt + ' = 1 · ' + restTxt + ' = ' + restTxt, hit.label);
+            line(log, 'Korzystamy ze znanej granicy', L + ' = ' + uText + ' → 0:  ' + (showMid ? limHead(v, t) + C.show(e) + ' = ' + tail + mid + ' = ' : '') + tail + restTxt, known());
+            line(log, 'Kolorowy ułamek dąży do 1', C.hasVar(rest, v) ? limOf(v, t, rest) : tail + restTxt + ' = 1 · ' + restTxt + ' = ' + restTxt, known());
             return limitOf(rest, v, t, log, depth);
         }
     };
@@ -2713,7 +2714,7 @@
                 } catch (x) { sub = null; }
                 if (sub) {
                     steps[0].math += '\n' + sub.join('\n');
-                    steps[0].formula.here = 'Licznik i mianownik po wstawieniu dają 0, stąd [0/0].';
+                    steps[0].formula.here = '[0/0]';
                 }
             }
             var quick = null;
