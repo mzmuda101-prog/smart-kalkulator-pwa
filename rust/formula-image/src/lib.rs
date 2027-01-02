@@ -777,7 +777,7 @@ pub fn clean_paper(src: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
 // druk, zrzuty ekranu i zdjęcia gładkiej kartki zostają bez zmian, bo tam jasna szarość bywa cienkim tuszem.
 const INK_FLOOR: u8 = 20; // ciemność faktury papieru po wybieleniu; jaśniejsze nie liczy się ani do progu, ani do linii
 const INK_KEEP_R: usize = 2; // promień ochrony wokół pewnego tuszu (px)
-const LINE_COV: f64 = 0.6; // linia papieru: jasna szarość na >= 60% dostępnego przekroju
+const LINE_COV: f64 = 0.6; // linia papieru: jasna szarość na odcinku o >= 60% przekroju dłuższym niż zwykle na tym papierze (ziarno to nie linia)
 const LINE_END: f64 = 0.1; // ... i przy obu końcach przekroju (10% długości), bo papier biegnie przez cały kadr
 const LINE_MAX_DEG: i32 = 12; // przechył kartki sprawdzany co 1°
 
@@ -835,7 +835,8 @@ fn dilate_square(m: &[u8], w: usize, h: usize, r: usize) -> Vec<u8> {
 
 /// Ile linii papieru biegnie przez obraz (poziomo, pionowo). Kandydaci: jasna szarość (`floor < D < thr`) dalej niż
 /// INK_KEEP_R od tuszu. Dla każdej rodziny kąt (±LINE_MAX_DEG) z najostrzejszym profilem rzutu; linia = cienki pas binów
-/// z pokryciem >= LINE_COV dostępnego przekroju, z kandydatami przy obu końcach przekroju.
+/// z pokryciem dostępnego przekroju o LINE_COV większym niż środkowy bin (na ziarnistym papierze szum sam daje pokrycie 0,6),
+/// z kandydatami przy obu końcach przekroju.
 fn paper_lines(d: &[u8], near: &[u8], w: usize, h: usize, thr: u8) -> (usize, usize) {
     let cand: Vec<(u32, u32)> = (0..w * h)
         .filter(|&i| d[i] > INK_FLOOR && d[i] < thr && near[i] == 0)
@@ -895,7 +896,12 @@ fn paper_lines(d: &[u8], near: &[u8], w: usize, h: usize, thr: u8) -> (usize, us
             }
         }
         let fmax = *full.iter().max().unwrap_or(&0) as f64;
-        let ok = |k: usize| cnt[k] as f64 >= LINE_COV * av[k].max(1) as f64 && av[k] as f64 >= 0.3 * full[k] as f64 && full[k] as f64 >= 0.6 * fmax;
+        let seen = |k: usize| av[k] as f64 >= 0.3 * full[k] as f64 && full[k] as f64 >= 0.6 * fmax;
+        let cov = |k: usize| cnt[k] as f64 / av[k].max(1) as f64;
+        let mut covs: Vec<f64> = (0..nb).filter(|&k| seen(k)).map(cov).collect();
+        let mid = covs.len() / 2;
+        let usual = if covs.is_empty() { 0.0 } else { *covs.select_nth_unstable_by(mid, f64::total_cmp).1 };
+        let ok = |k: usize| seen(k) && cov(k) >= usual + LINE_COV;
         let mut k = 0;
         while k < nb {
             if !ok(k) {

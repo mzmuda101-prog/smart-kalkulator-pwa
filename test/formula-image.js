@@ -794,6 +794,13 @@ return{data:new Uint8ClampedArray(src),width:w,height:h};}
         const g = whitenBackground(notebook(opt).im);
         ok(`inkOnWhite: ${opt.dots ? 'papier w kropki' : 'gładka kartka w cieniu'} bez zmian`, inkOnWhite(g) === g);
     }
+    // ziarnisty papier bez linii: szum sam układa się w „linie”, czyszczenie wycinało wtedy kawałki cyfr (małe zdjęcia, pomiar 2027-01-02)
+    for (let seed = 1; seed <= 12; seed++) {
+        const g = blank(200, 44, 130); let q = seed * 7919;
+        for (let i = 0; i < g.data.length; i += 4) { q = (q * 1103515245 + 12345) % 2147483648; g.data.fill(70 + Math.round(60 * (q / 2147483648)), i, i + 3); g.data[i + 3] = 255; }
+        rect(g, 20, 8, 5, 28, 10); rect(g, 40, 20, 20, 4, 10); rect(g, 80, 8, 5, 28, 10); rect(g, 100, 8, 5, 28, 10);
+        const wh = whitenBackground(g); ok(`inkOnWhite: ziarnisty papier bez zmian (${seed})`, inkOnWhite(wh) === wh);
+    }
     const pr = blank(220, 60); rect(pr, 20, 10, 14, 16, 0); rect(pr, 20, 34, 14, 16, 0); rect(pr, 10, 29, 180, 1, 170); rect(pr, 60, 20, 1, 22, 200); rect(pr, 90, 24, 40, 2, 120);
     ok('inkOnWhite: druk z cienką jasną kreską ułamka bez zmian', inkOnWhite(pr) === pr);
     ok('inkOnWhite: pusty i maleńki obraz bez zmian', inkOnWhite(blank(0, 0)).width === 0 && inkOnWhite(blank(5, 5)).width === 5);
