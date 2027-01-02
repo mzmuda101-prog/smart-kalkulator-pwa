@@ -1881,15 +1881,15 @@
             terms.push({ T: T, p: L.p, base: base, per: div(base, ap) });
         });
         if (!terms.length) throw new NotSupported();
-        var steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + show(ast, ctx) }], seen = {};
+        var steps = [{ label: 'Funkcja', math: 'f(' + v + ') = ' + show(ast, ctx) }], seen = {}, aL = v === 'a' ? 'k' : 'a'; // [EN] okres sin(2a): a to już zmienna
         terms.forEach(function (t) {
             var key = show(t.T, ctx);
             if (seen[key]) return;
             seen[key] = true;
             var pT = t.p.n < 0n ? '|' + fmt(t.p, ctx) + '|' : fmtDen(t.p, ctx), bT = eq(t.base, ONE) ? 'π' : '2π';
             var mid = eq(t.p, ONE) ? '' : ' = ' + bT + '/' + pT; // [EN] bez „2π/1” i bez powtórki „π/3 = π/3”
-            steps.push({ label: 'Okres funkcji ' + key, math: 'T = ⟦' + bT + '/|a|⟧' + (bT + '/' + pT === piText(t.per) ? mid : mid + ' = ' + piText(t.per)),
-                formula: { id: 'okres-funkcji', here: 'a = ' + fmt(t.p, ctx), litery: /^[ab]$/.test(v) ? undefined : { x: v } } });
+            steps.push({ label: 'Okres funkcji ' + key, math: 'T = ⟦' + bT + '/|' + aL + '|⟧' + (bT + '/' + pT === piText(t.per) ? mid : mid + ' = ' + piText(t.per)),
+                formula: { id: 'okres-funkcji', here: aL + ' = ' + fmt(t.p, ctx), litery: { x: v, a: aL } } });
         });
         var T = terms.reduce(function (acc, t) { return lcmR(acc, t.per); }, terms[0].per);
         var pers = terms.map(function (t) { return piText(t.per); }).filter(function (x, i, all) { return all.indexOf(x) === i; });
@@ -6085,7 +6085,7 @@
         (res.explain.methods || []).concat([res.explain]).forEach(function (m) { expandHow(m.steps); });
         var F = (_G && _G.MATM0_FORMULAS) || (typeof require === 'function' && require('./step-formulas.js'));
         if (!F || !F.attachRule) return; // [EN] w przeglądarce bez słownika kroki zostają bez dymków z tabeli
-        (res.explain.methods || []).concat([res.explain]).forEach(function (m) { m.steps.forEach(F.attachRule); m.steps.forEach(F.fitLetters); });
+        (res.explain.methods || []).concat([res.explain]).forEach(function (m) { m.steps.forEach(F.attachRule); F.fitSteps(m.steps); });
         // [EN] kroki-fragmenty pod krokiem z całością (js/step-focus.js); po dymkach, bo krok główny bierze wzór z kroku „Wstawiamy”
         var Fo = (_G && _G.MATM0_FOCUS) || (typeof require === 'function' && require('./step-focus.js'));
         if (Fo && Fo.groupFocus) Fo.groupFocus(res);

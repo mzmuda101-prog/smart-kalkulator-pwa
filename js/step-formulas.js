@@ -3218,8 +3218,8 @@
     // ── jedne litery we wzorze dymku i w „W tym zadaniu:” ──
     // Wzór ogólny ma stałe litery (u, v, t, x…), a krok bierze inne, gdy te są już zajęte (pochodna po u: f i g). Dymek rysuje
     // wzór literami kroku: `formula.litery` = { litera wzoru: litera z kroku }. Pilnuje tego test/formula-popups.js.
-    /** litery z LaTeX-u jako osobne trafienia; polecenia (\\sin) i treść \\text{…} bez zmian @param {string} tex @param {(l: string) => string} fn */
-    const mapLetters = (tex, fn) => tex.replace(/\\(?:text|operatorname|begin|end)\{[^}]*\}|\\[a-zA-Z]+|[a-zA-Z]/g, (m) => m.length > 1 ? m : fn(m));
+    /** litery z LaTeX-u jako osobne trafienia; polecenia (\\sin), treść \\text{…} i d z „dx” bez zmian @param {string} tex @param {(l: string) => string} fn */
+    const mapLetters = (tex, fn) => tex.replace(/\\(?:text|operatorname|mathrm|mathbf|begin|end)\{[^}]*\}|\\[a-zA-Z]+|[a-zA-Z]/g, (m, at) => m.length > 1 || (m === 'd' && /[a-zA-Z]/.test(tex[at + 1] || '')) ? m : fn(m));
     /** @param {string} tex @returns {Set<string>} */
     function texLetters(tex) { /** @type {Set<string>} */ const out = new Set(); mapLetters(tex, (l) => { out.add(l); return l; }); return out; }
     /** wpis słownika z literami z kroku (wzór i kawałki $…$ w opisach) @param {any} f @param {Record<string, string>} [litery] */
@@ -3243,34 +3243,62 @@
     const plainLetters = (t) => (t.replace(COLORS, '').replace(/\bd([a-z])\b/g, '$1').match(/(?<![\p{L}])[a-zA-Z](?![\p{L}])/gu) || []).filter((l) => l !== 'e' && l !== 'i');
     /** nazwa definiowana w parze „a = 1”, „dv = …”, „f(t) = …”, „x₁ = …” → jej litera; '' = to nie definicja @param {string} zapis */
     const defined = (zapis) => (/^d?([a-zA-ZΔ])(?:[₀-₉ₙₖ]+|\([^()]*\))? = /.exec(zapis.replace(COLORS, '')) || ['', ''])[1];
+    // reguły z jedną zmienną x: krok bez „W tym zadaniu” też ma dymek w zmiennej zadania (∫ … dt), jak pozostałe kroki tej reguły
+    const X_RULES = ['ulamki-proste', 'wartosc-bezwzgledna', 'calka-arctg', 'calka-cykliczna', 'okres-funkcji', 'calka-potegi', 'tablica-calek', 'pochodna-potegi', 'tablica-pochodnych', 'postac-iloczynowa'];
+    /** dwie role nie mogą dostać jednej litery: gdy x → f, a we wzorze stoi już f (f(x) = …), tamto f dostaje wolną literę
+     * @param {any} f @param {Record<string, string>} litery @param {string[]} busy litery zajęte przez krok @returns {Record<string, string>} */
+    function distinct(f, litery, busy) {
+        const out = Object.assign({}, litery), used = texLetters([f.tex].concat(['why', 'kiedyWolno', 'skąd'].flatMap((k) => (f[k] || '').match(/\$[^$]+\$/g) || [])).join(' '));
+        Object.entries(litery).forEach(([k, l]) => {
+            if (k === l || !used.has(l) || (out[l] || l) !== l) return;
+            const pool = /[fgh]/.test(l) ? ['f', 'g', 'h', 'k', 'F', 'G', 'H'] : ['m', 'n', 'p', 'q', 'k', 's', 'w', 'r', 'z', 'M', 'N'];
+            out[l] = pool.find((n) => !used.has(n) && !busy.includes(n) && !Object.values(out).includes(n)) || l;
+        });
+        return out;
+    }
     /**
      * dobiera litery dymku do kroku: x wzoru → zmienna zadania (lim t→2), a litera wzoru, która jest już w zadaniu („a = b, b = 3”), dostaje nową nazwę
      * @param {Step} step
      */
     function fitLetters(step) {
         const fm = step && step.formula, f = fm && FORMULAS[fm.id];
-        if (!f || fm.litery) return step; // litery podane przez silnik są już dobre
+        if (!f) return step;
+        const busy = plainLetters(step.math + ' ' + (fm.here || ''));
+        if (fm.litery) { fm.litery = distinct(f, fm.litery, busy); return step; } // litery podane przez silnik
         if (!fm.here) { // „(sin(u))′ = cos(u),  u = 3x” w de l'Hospitalu: środek nazywa się u, więc we wzorze też
             const m = fm.id === 'pochodna-zlozona' ? /\)′ = .*?,  ([a-z]) = /.exec(step.math) : null;
             if (m) fm.litery = { t: m[1] };
+            const own = [...new Set(busy.filter((l) => /[a-z]/.test(l)))], v = own.length === 1 && own[0] !== 'x' && X_RULES.includes(fm.id) ? own[0] : '';
+            // całka po a, niewiadoma a, b albo c: w tych dwóch regułach litery są już współczynnikami w krokach obok
+            if (v && !(/^(postac-iloczynowa|calka-cykliczna)$/.test(fm.id) && /[abc]/.test(v))) fm.litery = distinct(f, { x: v }, busy);
             return step;
         }
         const used = texLetters(f.tex), pairs = herePairs(fm.here).flat().map((p) => p.zapis), names = pairs.map(defined);
         const right = plainLetters(pairs.map((p) => p.split(' = ').slice(1).join(' ')).join(' ')), lim = /lim\(([a-z])→/.exec(step.math);
-        /** @type {Record<string, string>} */ const out = {};
+        /** @type {Record<string, string>} */ let out = {};
         const all = plainLetters(step.math).concat(right, names.filter(Boolean)), own = [...new Set(all.filter((l) => !used.has(l) && /[a-z]/.test(l)))];
-        if (used.has('x') && !all.includes('x')) { const v = lim ? lim[1] : own.length === 1 ? own[0] : ''; if (v && !used.has(v)) out.x = v; }
+        if (used.has('x') && !all.includes('x')) { const v = lim ? lim[1] : own.length === 1 ? own[0] : ''; if (v) out = distinct(f, { x: v }, all); }
         names.forEach((n) => {
             if (!n || !used.has(n) || out[n] || !(right.includes(n) || (lim && lim[1] === n))) return;
             out[n] = ['m', 'n', 'p', 'q', 'k', 's', 'w'].find((l) => !used.has(l) && !all.includes(l) && !Object.values(out).includes(l)) || n;
         });
         if (!Object.keys(out).length) return step;
         fm.litery = out;
-        fm.here = fm.here.replace(/(^|\n|, )([⟦⦃⦅⦇]?)([a-zA-Z])(?=[₀-₉ₙₖ]* = )/g, (_m, sep, c, l) => sep + c + (out[l] || l));
+        fm.here = fm.here.replace(/(^|\n|, )([⟦⦃⦅⦇]?)([a-zA-Z])(?=(?:[₀-₉ₙₖ]+|\([^()]*\))? = )/g, (_m, sep, c, l) => sep + c + (out[l] || l));
         return step;
     }
 
-    const API = { FORMULAS: FORMULAS, DZIALY: DZIALY, STEP_RULES: STEP_RULES, STATEMENTS: STATEMENTS, attachRule: attachRule, fitLetters: fitLetters, inLetters: inLetters, texLetters: texLetters, herePairs: herePairs, defined: defined };
+    /** litery dymków w całym sposobie: krok bez „W tym zadaniu” bierze nazwy z kroku tej samej reguły, który je podaje @param {Step[]} steps */
+    function fitSteps(steps) {
+        steps.forEach(fitLetters);
+        steps.forEach(({ formula: f }) => {
+            if (!f || f.here || !f.litery || !f.litery.x) return;
+            const x = f.litery.x, named = steps.find(({ formula: o }) => !!o && o.id === f.id && !!o.here && !!o.litery && o.litery.x === x);
+            if (named && named.formula) f.litery = named.formula.litery;
+        });
+    }
+
+    const API = { FORMULAS: FORMULAS, DZIALY: DZIALY, STEP_RULES: STEP_RULES, STATEMENTS: STATEMENTS, attachRule: attachRule, fitSteps: fitSteps, inLetters: inLetters, texLetters: texLetters, herePairs: herePairs, defined: defined };
     const g = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis);
     g.MATM0_FORMULAS = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;

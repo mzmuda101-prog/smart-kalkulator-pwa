@@ -502,7 +502,7 @@
     }
     function pickPair(v) {
         var pairs = v === 'u' || v === 'v' ? [['f', 'g'], ['p', 'q'], ['r', 's'], ['w', 'z']] : [['u', 'v'], ['p', 'q'], ['r', 's'], ['w', 'z'], ['f', 'g']];
-        return pairs.concat([['k', 'l'], ['m', 'n']]).find(function (pr) { return isFree(pr[0], v) && isFree(pr[1], v); }) || ['p', 'q'];
+        return pairs.concat([['k', 'l'], ['m', 'n']]).find(function (pr) { return isFree(pr[0], v) && isFree(pr[1], v); }) || ['U', 'V']; // [EN] treść zadania ma tylko małe litery, więc wielkie są zawsze wolne
     }
     function dTerm(t, v, log) {
         var fixed = [], moving = [];
@@ -594,7 +594,7 @@
         var plain = u.length === 1 && u[0].fs.length === 1 && u[0].fs[0].b.k === 'var' && eq(u[0].c, ONE) && eq(u[0].fs[0].e, ONE);
         if (plain) { line(log, 'Korzystam z tablicy pochodnych', '⟦(' + name + ')′⟧ = ' + show(outer), 'tablica-pochodnych', null, { akcja: 'd-tablica', par: { v: v } }); return outer; }
         // [EN] funkcja zewnętrzna nazwana: u = 3x + 1, (u⁵)′ = 5u⁴ (S30)
-        var U = inU ? inU(['u', 't', 'w', 'z', 's', 'r', 'y'].filter(function (l) { return isFree(l, v); })[0]) : null;
+        var U = inU ? inU(['u', 't', 'w', 'z', 's', 'r', 'y', 'p', 'q', 'm', 'n', 'k'].filter(function (l) { return isFree(l, v); })[0] || 'T') : null;
         // [EN] wstawienie u do wzoru, gdy u jest w potędze: 1/(u² + 1) z u = x/2 → 1/((x/2)² + 1) = 1/(x²/4 + 1) = 4/(x² + 4) (S120)
         var putU = '';
         if (U && new RegExp(U[2] + '[²³⁴]').test(U[1])) {
@@ -604,7 +604,7 @@
             if (withU !== show(outer)) putU = U[1] + ' = ' + withU + (mid && mid !== show(outer) ? ' = ' + mid : '') + ' = ' + show(outer) + '\n';
         }
         // [EN] dymek mówi literami z kroku: (f(t))′ = f′(t) · t′, a pod nim f(t) = sin(t), t = 3x
-        var F = ['f', 'g', 'h', 'k'].filter(function (l) { return isFree(l, v); })[0] || 'f';
+        var F = ['f', 'g', 'h', 'k', 'p', 'q', 'm', 'n', 'F'].filter(function (l) { return isFree(l, v) && !(U && l === U[2]); })[0];
         var rule = function () { return U ? ruleIn('pochodna-zlozona', { f: F, t: U[2] }, F + '(' + U[2] + ') = ' + U[0] + ', ' + U[2] + ' = ' + showInner(u)) : { id: 'pochodna-zlozona' }; };
         line(log, 'Liczę pochodną złożoną', (U ? U[2] + ' = ' + showInner(u) + ',  (' + U[0] + ')′ = ' + U[1] + '\n' + putU : '')
             + '(' + name + ')′ = ⟦' + show(outer) + ' · (' + showInner(u) + ')′⟧', rule(), null,
@@ -867,7 +867,8 @@
         return out;
     }
     function substitution(e, v, depth, log) {
-        var list = candidates(e, v), tv = ['t', 'u', 'w', 'z', 's'].filter(function (l) { return isFree(l, v); })[0] || 't', tExpr = variable(tv);
+        var list = candidates(e, v), tv = ['t', 'u', 'w', 'z', 's', 'r', 'y', 'p', 'q', 'm', 'n', 'k'].filter(function (l) { return isFree(l, v); })[0], tExpr = variable(tv);
+        if (!tv) return null;
         for (var i = 0; i < list.length; i++) {
             var g = list[i], dg;
             try { dg = dExpr(g, v, null); } catch (err) { continue; }
@@ -887,7 +888,7 @@
             var wasT = _taken; _taken = _taken.concat([v, tv]); // [EN] w całce z t litery u, v, t z tego kroku są zajęte
             try { var solved = attempt(inner, function (b) { return integ(inT, tv, depth + 1, b); }); } finally { _taken = wasT; }
             if (!solved) continue;
-            var subRule = function () { return ruleIn('podstawienie-w-calce', /^[fg]$/.test(v) ? { t: tv } : { t: tv, x: v }); };
+            var subRule = function () { return ruleIn('podstawienie-w-calce', { t: tv, x: v }); };
             // [EN] dt = 2 dx, więc dx = dt/2 — skąd dzielenie przez 2 (raport E, C6)
             var solveFor = dg.length === 1 && !eq(dg[0].c, ONE) ? ', więc ' + (dg[0].fs.length ? show([term(ONE, dg[0].fs)]) + ' ' : '') + 'd' + v + ' = d' + tv + '/' + (isInt(dg[0].c) && dg[0].c.n > 0n ? fmt(dg[0].c) : '(' + fmt(dg[0].c) + ')') : '';
             line(log, 'Podstawienie: ' + tv + ' = ' + key, 'd' + tv + ' = (' + key + ')′ d' + v + ' = ' + paren(dg) + ' d' + v + solveFor + '\n' + integralText(e, v) + ' = ' + integralText(inT, tv), quiet(subRule()), null,
@@ -1044,7 +1045,7 @@
             res = cAdd(cMul(num(A), cFn('lnabs', f1)), cMul(num(B), cFn('lnabs', f2)));
             // [EN] każdy ułamek osobno: ∫ c/(x − a) dx = c · ln|x − a|, w kolejności z rozkładu (S4)
             var lnRow = function (k, f) { return '∫ ' + overText(k, f) + ' d' + v + ' = ' + show(cMul(num(k), cFn('lnabs', f))); };
-            var pa = /^[ab]$/.test(v) ? 'c' : 'a', pb = /^[ab]$/.test(v) ? 'd' : 'b'; // [EN] miejsca zerowe jak we wzorze; całka po a: c i d
+            var pa = /^[ab]$/.test(v) ? 'r' : 'a', pb = /^[ab]$/.test(v) ? 's' : 'b'; // [EN] miejsca zerowe jak we wzorze; całka po a: r i s (d myli się z da)
             log && log.push({ label: 'Każdy ułamek daje logarytm', akcja: 'c-logarytmy', math: lnRow(A, f1) + '\n' + lnRow(B, f2), formula: ruleIn('ulamki-proste', { x: v, a: pa, b: pb }, 'A = ' + fmt(A) + ', ' + pa + ' = ' + fmt(r1) + '\nB = ' + fmt(B) + ', ' + pb + ' = ' + fmt(r2)) });
         } else if (isZero(delta)) {
             var r = div(neg(b), mul(R(2), a));
@@ -1082,10 +1083,11 @@
                 line(log, 'Licznik to pochodna mianownika', mT + '∫ ' + paren(dQ) + '/' + paren(Qm) + ' d' + v + ' = ' + show(lnPart), 'tablica-calek', null, { akcja: 'c-ln-mianownik' });
             }
             // [EN] k/a · arctg(x/a), dopiero potem uproszczone: widać, gdzie trafia a
+            var aL = v === 'a' ? 'c' : 'a'; // [EN] ∫ 1/(a² + c²) da, nie 1/(a² + a²)
             var over = function (t) { return /^(√?\d+|√\(\d+\/\d+\))$/.test(t) ? t : '(' + t + ')'; };
             var raw = !plainAt && aT === '1' ? show(atanPart) : over(fmt(k)) + '/' + over(aT) + ' · arctg(' + (isZero(shiftP) ? v : '(' + show(inside) + ')') + '/' + over(aT) + ')';
-            if (!isZero(k)) line(log, 'Korzystam z tablicy całek', fmt(s2) + ' = ' + aSq + ',  a = ' + aT + ':  ∫ ' + (plainAt ? '1/(' + v + '² + a²)' : (isInt(k) ? fmt(k) : '(' + fmt(k) + ')') + '/(' + sQ + ')') + ' d' + v + ' = ⟦' + raw + '⟧'
-                + (raw !== show(atanPart) ? ' = ' + show(atanPart) : ''), 'calka-arctg', null, { akcja: 'c-arctg' });
+            if (!isZero(k)) line(log, 'Korzystam z tablicy całek', fmt(s2) + ' = ' + aSq + ',  ' + aL + ' = ' + aT + ':  ∫ ' + (plainAt ? '1/(' + v + '² + ' + aL + '²)' : (isInt(k) ? fmt(k) : '(' + fmt(k) + ')') + '/(' + sQ + ')') + ' d' + v + ' = ⟦' + raw + '⟧'
+                + (raw !== show(atanPart) ? ' = ' + show(atanPart) : ''), ruleIn('calka-arctg', { x: v, a: aL }, aL + ' = ' + aT), null, { akcja: 'c-arctg', par: { a: aL } });
         }
         return whole.length ? cAdd(wholeInt(), res) : res;
     }
@@ -1145,7 +1147,8 @@
         szosta: 6, szostego: 6, sixth: 6
     };
     var ORD_PRE = '(?:pierwsza|pierwszego\\s+rzedu|first|druga|drugiego\\s+rzedu|second|trzecia|trzeciego\\s+rzedu|third|czwarta|czwartego\\s+rzedu|fourth|piata|piatego\\s+rzedu|fifth|szosta|szostego\\s+rzedu|sixth)';
-    var BY_HEAD = /^(?:po|wzgledem|with respect to)\s+([a-z])\s+(?:(?:z|of)\s+(?![+*/^·×÷=]|[−-]\s))?(?:funkcji\s+)?(?=\S)/;
+    var BY_HEAD = /^(?:po|wzgledem|with respect to)\s+([a-z])\s+(?:z:\s+|(?:ze?|of)\s+(?![+*/^·×÷=:]|[−-]\s))?(?:funkcji\s+)?(?=\S)/;
+    var BY_TAIL = /\s+(?:po|wzgledem|with respect to)\s+([a-z])$/;
     function detectRaw(raw) {
         var s = K.fold(raw);
         if (!s || s.length > K.MAX_INPUT) return null;
@@ -1218,9 +1221,10 @@
                     var pt = /\s+(?:w\s+punkcie|w|dla|at)\s+(?:[a-z]\s*=\s*)?(-?[\dπ.,/]+|pi(?:\/\d+)?)$/.exec(body0);
                     if (pt) { at = pt[1]; ptAt = b0At + body0.length - pt[1].length; body0 = body0.slice(0, pt.index); _dChanged = true; }
                 }
-                if (vD == null) {
-                    var by = /\s+(?:po|wzgledem|with respect to)\s+([a-z])$/.exec(body0);
-                    if (by) { vD = by[1]; body0 = body0.slice(0, by.index); _dChanged = true; }
+                var by = BY_TAIL.exec(body0);
+                if (by) {
+                    if (vD != null && vD !== by[1]) return null; // [EN] „po t z t² po x”: dwie różne zmienne — odmowa, nie iloczyn p·o·x
+                    vD = by[1]; body0 = body0.slice(0, by.index); _dChanged = true;
                 }
                 if (!_dChanged) break;
             }
@@ -1251,7 +1255,9 @@
             fromAt = iAt + /^(?:od|from)\s+/.exec(body)[0].length;
             toAt = iAt + /^(?:od|from)\s+\S+\s+(?:do|to)\s+/.exec(body)[0].length;
             iAt += body.length - head[3].length;
-            var hOf = /^(?:of\s+|z\s+(?!d[a-z]$|[+*\/^·×÷]|[−-]\s))/.exec(head[3]);
+            var hBy = v == null ? BY_HEAD.exec(head[3]) : null; // [EN] „całka od 0 do 1 po t z t²”: zmienna za granicami
+            var hOf = hBy || /^(?:of\s+|z\s+(?!d[a-z]$|[+*\/^·×÷]|[−-]\s))/.exec(head[3]);
+            if (hBy) v = hBy[1];
             body = hOf ? head[3].slice(hOf[0].length) : head[3];
             if (hOf) iAt += hOf[0].length;
         } else if (tail) {
@@ -1259,7 +1265,8 @@
             fromAt = iAt + /^(.+?)\s+(?:od|from)\s+/.exec(iSrc)[0].length;
             toAt = iAt + iSrc.length - tail[3].length;
         }
-        var dx = /\s*d([a-z])$/.exec(body) || /\s+(?:po|wzgledem)\s+([a-z])$/.exec(body);
+        var dx = /\s*d([a-z])$/.exec(body) || BY_TAIL.exec(body);
+        if (dx && v != null && v !== dx[1]) return null; // [EN] „po t z t² dx”: dwie różne zmienne
         if (dx) { v = dx[1]; body = body.slice(0, dx.index); }
         return body.trim() ? { kind: 'i', src: body.trim(), v: v, from: from, to: to, bodyAt: lead(body, iAt), fromAt: fromAt, toAt: toAt } : null;
     }
@@ -1493,10 +1500,10 @@
             }
             return out;
         }
+        if (Object.keys(varsIn(F, {})).some(function (l) { return l !== v; })) throw new NotSupported(); // [EN] a·x² od 0 do 1: wynik zależy od a, a liczby za a nie zgadujemy
         var lo = boundValue(d.from), hi = boundValue(d.to);
         var atLo = {}, atHi = {};
         atLo[v] = lo.value; atHi[v] = hi.value;
-        atLo['*'] = atHi['*'] = 1.37;
         var value = evalExpr(F, atHi) - evalExpr(F, atLo);
         var check = simpson(e, v, lo.value, hi.value);
         if (!isFinite(value) || !isFinite(check) || Math.abs(value - check) > 1e-5 * (1 + Math.abs(check))) throw new NotSupported();
